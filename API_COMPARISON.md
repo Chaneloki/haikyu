@@ -1,0 +1,39 @@
+# 外部服務查證
+
+查證日 2026-12-13（香港）。僅查官方文件，未建立帳戶、傳送聊天、取得金鑰或呼叫付費端點。價格為美元／百萬 Token 的牌價，未計個人優惠、匯率、稅費或額外工具。啟用前需重新查價及確認合約。
+
+|模型與範圍|一般輸入|快取命中|輸出|上下文|
+|---|---:|---:|---:|---|
+|deepseek-flash 離峰／尖峰|0.15 / 0.30|0.003 / 0.006|0.60 / 1.20|1M|
+|deepseek-v4-pro 離峰／尖峰|0.66 / 1.32|0.022 / 0.044|1.98 / 3.96|1M|
+|qwen3.7-plus 香港 Global ≤256K|0.276|0.056|1.101|1M|
+|同上 >256K 至 1M|0.826|0.166|3.301|1M|
+|qwen3.7-plus 新加坡 International ≤256K|0.40|0.08|1.60|1M|
+|同上 >256K 至 1M|1.20|0.24|4.80|1M|
+
+- [DeepSeek 模型和定價](https://api-docs.deepseek.com/quick_start/pricing/) 列出 OpenAI 相容基址 https://api.deepseek.com 。兩款均有工具和 JSON 輸出，不能據此保證嚴格 Schema。Flash 有視覺能力，Pro 沒有。未核實即時語音、粵語聲線、香港專區或香港個人帳戶資格。
+- [Qwen 官方模型卡](https://www.alibabacloud.com/help/en/model-studio/qwen3-7-plus) 列明以上兩區均接收文字、圖片及影片，輸出文字，支援函式呼叫與結構化輸出。表內為隱式快取。香港短／長兩檔顯式快取建立 0.344 / 1.032，讀取 0.028 / 0.083。新加坡建立 0.5 / 1.5，讀取 0.04 / 0.12。[定價頁](https://www.alibabacloud.com/help/en/model-studio/model-pricing?tool=qwen) 的限時折扣未計入。
+- [Model Studio 地區基址](https://www.alibabacloud.com/help/en/model-studio/error-code-start) 確認新加坡相容端點為 https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1 。香港模型列在 Global 範圍，不應推定推理及資料留在香港。香港專用端點、個人帳戶註冊、付款、條款和實際合法可用性仍待確認。兩家皆不以網頁可讀推斷獲准使用。
+- [Qwen-Omni-Realtime](https://www.alibabacloud.com/help/en/model-studio/realtime) 文件列新加坡與北京，Qwen3.8-Omni-Flash-Realtime 支援雙向音視訊、WebSocket、WebRTC、工具、文字及語音輸出，辨識 113 種語言或方言，生成 36 種，預設 Tina。實際 API 識別碼、費率、長度、繁中及粵語效果與可用聲線需在目標區確認。只選官方授權聲音。
+- [YouTube 官方嵌入參數](https://developers.google.com/youtube/player_parameters) 支援影片及播放清單，播放器至少 200 × 200。Phase 4 可由 Music 連結解析 ID，再用官方可見播放器，搜尋另走 YouTube Data API。尚未核實 YouTube Music 完整第三方播放 API。不可嵌入時外開，禁止抽軌或隱藏控制，播放時間不能證明模型聽到音訊。
+
+初選一般文字可比較 Flash 和 Qwen，影片可另測 Qwen。正式付費前須獲確認、設定伺服器金鑰、限制上下文、以最壞費率預留費用、加入日月和累計 HK$100 測試上限，失敗時停用付費路線。本機 Mock 不產生 API 費用，外部聊天可在後台另行啟用。
+
+## 接口更新
+
+已按 [DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) 及 [Qwen 相容介面](https://docs.modelstudio.console.alibabacloud.com/en/model-studio/qwen-api-via-openai-chat-completions) 接入文字請求格式。只以注入的本機傳輸測試，沒有使用外部金鑰。實際地區相容性、雙語品質和帳單仍待核對。見 [閘門說明](API.md)。
+
+## 2026-12-13 語音及相片補充
+
+[Fish Audio 開發指南](https://github.com/fishaudio/docs/blob/main/developer-guide/getting-started/quickstart.mdx)的 POST https://api.fish.audio/v1/tts 使用 Bearer 和 model 標頭。只選 s3-pro-free 開發測試模式，受公平使用限制，失敗不轉收費方案。[日語支援](https://fish.audio/text-to-speech/japanese/)和[商用 API 定價](https://fish.audio/text-to-speech-api/)另見官方說明。沒有以真實帳戶驗證香港資格、配額、聲線品質及延遲。未上傳參考片段。
+
+[DeepSeek 視覺指南](https://api-docs.deepseek.com/guides/vision/)對應 Flash 單輪 image_url，使用 JPEG data URL。每張額外預留 65536 個輸入單位作保守估算，實際以服務方帳單為準。[MediaWiki Action API](https://www.mediawiki.org/wiki/API:Action_API/en) 可查中文維基條目及摘要，非全網索引。
+
+## 2026-12-13 搜尋來源
+
+本機已用公開關鍵字驗證五種來源。除中文維基外，[Apple Search API](https://performance-partners.apple.com/search-api) 取日本區歌曲和 Podcast 目錄及官方連結，[Open Library Search](https://openlibrary.org/dev/docs/api/search) 取書目及作品識別碼，[Algolia Hacker News Search](https://hn.algolia.com/api) 取文章標題、日期、分數及討論 ID。查詢未使用金鑰或帳戶。搜尋覆蓋以上服務，不能代表完整網絡。日向的選題和感想使用所選聊天模型計價。
+
+## 共同娛樂（2026-12-13 核對）
+YouTube Music 支援分享歌曲及歌單網址。此版本接受分享連結，播放使用官方 YouTube IFrame Player API，保留可見控制項，依播放器回報保存播放秒數及歌單項目索引。是否可播放視乎影片擁有者、地區、登入及瀏覽器；介面一直提供原站入口。[YouTube Music 分享說明](https://support.google.com/youtubemusic/answer/9198182) · [IFrame Player API](https://developers.google.com/youtube/iframe_api_reference) · [歌單參數](https://developers.google.com/youtube/player_parameters) · [播放器規範](https://developers.google.com/youtube/terms/required-minimum-functionality)
+
+Google 另提供 YouTube Data API 的搜尋端點，需配置 Google API 專案及配額。此版本直接使用既有 Apple Music 日本區目錄搜尋服務，另提供 YouTube Music 官方搜尋頁。伺服器可選設定 YOUTUBE_DATA_API_KEY 後改用 search.list 搜尋可嵌入音樂影片。預設使用 Apple 目錄，測試未消耗 Google 專案配額。[search.list](https://developers.google.com/youtube/data/reference/rest/v3/search/list)

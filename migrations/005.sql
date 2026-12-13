@@ -1,0 +1,11 @@
+ALTER TABLE messages ADD COLUMN medium TEXT NOT NULL DEFAULT 'text';
+CREATE TABLE attachments(
+ id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+ mime TEXT NOT NULL, bytes BLOB NOT NULL, vision INTEGER NOT NULL DEFAULT 0
+);
+PRAGMA user_version=5;
+CREATE TABLE speech_cache(
+ id TEXT REFERENCES messages(id) ON DELETE CASCADE,
+ voice TEXT NOT NULL, bytes BLOB NOT NULL,
+ PRIMARY KEY(id,voice)
+);

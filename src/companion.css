@@ -1,0 +1,104 @@
+.companion {
+  padding: 20px max(16px, calc((100% - 800px) / 2)) 80px;
+  background: var(--bg);
+}
+.companion h2 {
+  margin: 24px 0 16px;
+}
+.mediaTabs,
+.mediaActions,
+.companion form,
+.libraryRow,
+.fileButton {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.companion form {
+  margin: 10px 0;
+}
+.companion form input {
+  flex: 1 1 155px;
+  min-width: 0;
+}
+.companion input,
+.companion select {
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+.fileButton {
+  width: fit-content;
+  color: var(--accent);
+  cursor: pointer;
+  padding: 8px;
+}
+.fileButton input {
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  padding: 0;
+}
+.sessionPanel {
+  margin: 20px 0;
+  padding: 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.sessionPanel h3 {
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+.ytScreen,
+.sharedPlayer video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16/9;
+  min-height: 200px;
+  background: #19191b;
+}
+.ytScreen iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.companion summary {
+  cursor: pointer;
+}
+.companion details label {
+  display: block;
+  margin: 6px 0;
+}
+.companion details input[type="number"] {
+  width: 100px;
+}
+.libraryRow {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+.libraryRow > button:first-child,
+.catalogRow {
+  display: block;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.libraryRow > button:first-child {
+  flex: 1;
+}
+.libraryRow small {
+  display: block;
+}
+.mediaNote {
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.companion small {
+  color: var(--soft);
+}
+.companion [role="alert"] {
+  color: var(--accent);
+}

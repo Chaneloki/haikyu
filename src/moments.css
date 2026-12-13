@@ -1,0 +1,268 @@
+.moments {
+  background: var(--bg);
+}
+.feedBody {
+  max-width: 680px;
+  margin: 0 auto 72px;
+}
+.feedTop .primary {
+  padding: 9px 16px;
+}
+.feedTop .primary svg {
+  width: 18px;
+}
+.momentDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  position: absolute;
+  top: 8px;
+  right: 18%;
+}
+nav button {
+  position: relative;
+}
+.momentCover {
+  height: clamp(145px, 23vh, 220px);
+  background-size: cover;
+  background-position: center 61%;
+  display: flex;
+  align-items: flex-end;
+}
+.momentCover > div {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  color: #fff;
+  gap: 0;
+  padding: 52px 24px 20px;
+  background: linear-gradient(transparent, #30231a94);
+}
+.momentCover b {
+  font-size: 20px;
+  margin-left: 12px;
+  text-shadow: 0 1px 5px #0005;
+}
+.meIcon,
+.face {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  object-fit: cover;
+  color: #aa582e;
+  background: #ffe3cb;
+}
+.momentCover .face,
+.momentCover .meIcon {
+  border: 2px solid white;
+}
+.momentCover .meIcon + .face {
+  margin-left: -11px;
+}
+.feedFilters {
+  display: flex;
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  z-index: 1;
+  border-bottom: 1px solid var(--line);
+  padding: 0 8px;
+}
+.feedFilters button {
+  flex: 1;
+  min-width: 0;
+  gap: 3px;
+  padding: 13px 3px;
+  border-radius: 0;
+  color: var(--soft);
+  border-bottom: 2px solid transparent;
+  overflow: hidden;
+  font-size: 15px;
+}
+.feedFilters button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: currentColor;
+  font-weight: 600;
+}
+.feedFilters svg {
+  width: 17px;
+}
+.autoHint,
+.feedError {
+  display: flex;
+  margin: 8px auto;
+  font-size: 14px;
+  color: var(--soft);
+  white-space: normal;
+}
+.feedError {
+  color: var(--accent);
+  background: var(--tint);
+}
+.feedEmpty {
+  text-align: center;
+  padding: 44px 12px;
+}
+.feedEmpty > svg {
+  width: 40px;
+  height: 40px;
+  color: var(--accent);
+}
+.feedEmpty h3 {
+  margin: 8px;
+}
+.feedEmpty p {
+  color: var(--soft);
+  margin: 0 0 22px;
+}
+.moment {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 22px 24px;
+  border-radius: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.person,
+.person > button,
+.momentActions,
+.writeComment {
+  display: flex;
+  align-items: center;
+}
+.person {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.person > button:first-child {
+  padding: 0;
+  gap: 10px;
+  text-align: left;
+}
+.person > button:last-child,
+.moment small {
+  color: var(--soft);
+}
+.person small {
+  display: block;
+  font-size: 12px;
+}
+.person button:last-child svg {
+  width: 16px;
+}
+.momentText {
+  white-space: pre-wrap;
+  line-height: 1.75;
+}
+.momentText small {
+  display: block;
+  font-size: 12px;
+}
+.momentTranslation {
+  font-size: 0.92em;
+  color: var(--soft);
+  margin: 5px 0;
+}
+.momentPic {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  margin-top: 12px;
+  max-width: 100%;
+}
+.momentPic img,
+.momentSheet img {
+  display: block;
+  max-height: 460px;
+  max-width: 100%;
+  object-fit: contain;
+}
+.momentSheet img {
+  margin: 0 auto;
+  max-height: 48vh;
+}
+.momentActions {
+  gap: 4px;
+  margin: 8px -8px 0;
+}
+.momentActions button:last-child {
+  margin-left: auto;
+}
+.momentActions [aria-pressed="true"] {
+  color: var(--accent);
+}
+.commentLine {
+  margin-top: 9px;
+  padding: 10px 12px;
+  background: var(--bg);
+  border-radius: 8px;
+  font-size: 14px;
+}
+.commentLine small {
+  font-size: 12px;
+}
+.commentLine button {
+  padding: 4px 8px;
+}
+.commentLine svg,
+.askHinata svg {
+  width: 15px;
+  height: 15px;
+  vertical-align: middle;
+}
+.askHinata {
+  padding: 6px 0;
+  color: var(--accent);
+  font-size: 14px;
+}
+.writeComment input {
+  font-size: 16px;
+}
+.pickPhoto {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  margin: 4px 0;
+  color: var(--accent);
+  cursor: pointer;
+}
+.pickPhoto input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.pickPhoto:focus-within {
+  outline: 2px solid var(--accent);
+}
+@media (max-width: 760px) {
+  .moment {
+    padding: 16px;
+  }
+  .momentCover > div {
+    padding-left: 16px;
+  }
+  .feedTop button {
+    padding: 7px;
+  }
+}
+.momentCover .face + .face {
+  margin-left: -11px;
+}
+.momentSheet label select {
+  width: 100%;
+}
+.momentSheet details input {
+  max-width: 100%;
+}
+.feedTop b,
+.person button:first-child b {
+  max-width: 48vw;
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
