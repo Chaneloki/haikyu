@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: across-worlds
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 24.12.0
+      - key: NODE_ENV
+        value: production
+      - key: DATA_DIR
+        value: /tmp/across-worlds
+      - key: APP_PASSWORD
+        sync: false

@@ -24,10 +24,16 @@ process.umask(0o077);
 const port = Number(process.env.PORT || 4317),
   dir = process.env.DATA_DIR || "data",
   password = process.env.APP_PASSWORD;
+if (
+  process.env.NODE_ENV === "production" &&
+  (!password || password.length < 16)
+)
+  throw new Error("APP_PASSWORD must be at least 16 characters in production");
 mkdirSync(dir, { recursive: true });
 const engine = new CharacterEngine(dir + "/world.sqlite"),
   db = engine.db,
   app = express();
+app.set("trust proxy", 1);
 const secrets = new Credentials(dir);
 const gateway = new Gateway(engine, secrets.load());
 function providerInfo() {
@@ -53,13 +59,22 @@ app.use((req, res, next) => {
     "Content-Security-Policy":
       "default-src 'self'; img-src 'self' data: blob:; media-src 'self' https: blob: data:; script-src 'self' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
   });
-  const host = req.headers.host;
+  const host = req.headers.host?.toLowerCase();
+  const allowedHosts = [
+    "localhost:" + port,
+    "127.0.0.1:" + port,
+    process.env.RENDER_EXTERNAL_HOSTNAME,
+    process.env.APP_HOST,
+  ]
+    .filter((value): value is string => !!value)
+    .map((value) => value.toLowerCase());
   if (
-    !["localhost:" + port, "127.0.0.1:" + port].includes(host || "") ||
+    !host ||
+    !allowedHosts.includes(host) ||
     (req.headers["sec-fetch-site"] === "cross-site" &&
       req.path.startsWith("/api")) ||
     (req.method === "POST" &&
-      (req.headers.origin !== "http://" + host ||
+      (req.headers.origin !== req.protocol + "://" + host ||
         (!req.is("application/json") &&
           !(
             ["/api/v1/media/upload", "/api/media/upload"].includes(req.path) &&
@@ -69,6 +84,7 @@ app.use((req, res, next) => {
     return res.sendStatus(403);
   next();
 });
+app.get("/healthz", (_, res) => res.sendStatus(200));
 app.use((req, res, next) => {
   if (req.path.startsWith("/api/v1/"))
     req.url = req.url.replace("/api/v1/", "/api/");
@@ -91,7 +107,11 @@ app.use("/api", (req, res, next) => {
     failures = 0;
     const token = randomBytes(32).toString("hex");
     sessions.set(token, Date.now() + 86400000);
-    res.cookie("aw", token, { httpOnly: true, sameSite: "strict" });
+    res.cookie("aw", token, {
+      httpOnly: true,
+      sameSite: "strict",
+      secure: req.secure,
+    });
     return res.json({});
   }
   if ((sessions.get(sid) || 0) < Date.now()) return res.sendStatus(401);
@@ -610,6 +630,6 @@ app.use(((err, req, res, next) => {
   if (err.status === 413) return res.status(413).json({ error: "TOO_LARGE" });
   res.status(500).json({ error: "SERVER_ERROR" });
 }) as express.ErrorRequestHandler);
-app.listen(port, "127.0.0.1", () =>
-  console.log("ACROSS WORLDS http://127.0.0.1:" + port),
+app.listen(port, "0.0.0.0", () =>
+  console.log("ACROSS WORLDS listening on port " + port),
 );
