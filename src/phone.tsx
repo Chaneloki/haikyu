@@ -12,6 +12,8 @@ import {
 } from "./phone-store";
 import { answer, songSearch } from "./phone-ai";
 import { resolveMedia } from "../shared/playback";
+import { SharedPlayer, type Position } from "./shared-player";
+import type { Item } from "../shared/playback";
 import "./phone.css";
 const id = () => crypto.randomUUID(),
   date = (n: number) =>
@@ -31,6 +33,39 @@ const link = (text: string) =>
       part
     ),
   );
+function PhonePlayer({
+  media,
+  mode,
+  save,
+}: {
+  media: Media;
+  mode: ReturnType<typeof resolveMedia>;
+  save: (position: Position) => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const lastSaved = useRef(0);
+  const item: Item = {
+    ...media,
+    ...mode,
+    track: media.track ?? 0,
+    actor: "user",
+    saved: Number(media.saved),
+    played: null,
+  };
+  return (
+    <SharedPlayer
+      item={item}
+      videoRef={videoRef}
+      subtitle=""
+      onTick={(position, flush) => {
+        if (flush || Date.now() - lastSaved.current > 5000) {
+          lastSaved.current = Date.now();
+          save(position);
+        }
+      }}
+    />
+  );
+}
 function App() {
   const [world, setWorld] = useState<World>(),
     [page, setPage] = useState("聊天"),
@@ -392,52 +427,23 @@ function App() {
             {active && (
               <>
                 <h2>{active.title}</h2>
-                {mode?.mode === "youtube" ? (
-                  <iframe
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                    allowFullScreen
-                    src={
-                      mode.video
-                        ? "https://www.youtube.com/embed/" + mode.video
-                        : "https://www.youtube.com/embed/videoseries?list=" +
-                          mode.playlist
-                    }
-                  />
-                ) : mode?.mode === "direct" ? (
-                  <video
-                    controls
-                    src={active.url}
-                    onPause={(e) =>
+                {mode && (
+                  <PhonePlayer
+                    key={active.id}
+                    media={active}
+                    mode={mode}
+                    save={(position) =>
                       update((w) => {
-                        w.media.find((m) => m.id === active.id)!.seconds =
-                          e.currentTarget.currentTime;
+                        const item = w.media.find((m) => m.id === active.id);
+                        if (item) {
+                          item.seconds = position.seconds;
+                          item.track = position.track;
+                        }
                         return w;
                       })
                     }
                   />
-                ) : (
-                  <p>呢個來源喺原站播放。</p>
                 )}
-                <p>
-                  <a href={active.url} target="_blank" rel="noreferrer">
-                    開啟原站 ↗
-                  </a>
-                </p>
-                <label>
-                  手動同步秒數{" "}
-                  <input
-                    type="number"
-                    min="0"
-                    value={active.seconds}
-                    onChange={(e) =>
-                      update((w) => {
-                        w.media.find((m) => m.id === active.id)!.seconds =
-                          Number(e.target.value);
-                        return w;
-                      })
-                    }
-                  />
-                </label>
               </>
             )}
             {visible.map((m) => (

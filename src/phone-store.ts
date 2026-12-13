@@ -36,6 +36,7 @@ export type Media = {
   title: string;
   url: string;
   seconds: number;
+  track?: number;
   saved: boolean;
   created: number;
 };

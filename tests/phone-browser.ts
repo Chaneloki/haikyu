@@ -100,9 +100,40 @@ try {
   await page.reload();
   await page.getByRole("button", { name: "回憶" }).click();
   await page.getByText("朋友喜歡紅茶").waitFor();
+  await page.route("https://www.youtube.com/iframe_api", (r) =>
+    r.fulfill({
+      contentType: "application/javascript",
+      body: `window.YT={Player:class {
+        constructor(el,o){this.o=o;this.el=el;queueMicrotask(()=>o.events.onReady({target:this}))}
+        cueVideoById(p){this.el.dataset.resume=p.startSeconds;this.o.events.onStateChange({data:1});this.o.events.onError({data:150})}
+        getCurrentTime(){return 42} getPlaylistIndex(){return 0} getPlayerState(){return 1} destroy(){}
+      }};window.onYouTubeIframeAPIReady();`,
+    }),
+  );
+  await page.getByRole("button", { name: "一起聽歌" }).click();
+  await page.getByPlaceholder("貼上 YouTube 或媒體連結").fill("https://www.youtube.com/watch?v=VDdLF1YubI0");
+  await page.getByRole("button", { name: "加入清單" }).click();
+  await page.getByText("呢部影片嘅擁有者限制咗外部嵌入", { exact: false }).waitFor();
+  await page.waitForFunction(async () => {
+    const db = await new Promise<IDBDatabase>((ok, no) => {
+      const request = indexedDB.open("across-worlds-phone");
+      request.onsuccess = () => ok(request.result);
+      request.onerror = () => no(request.error);
+    });
+    const world = await new Promise<{ media: { seconds: number }[] }>((ok, no) => {
+      const request = db.transaction("world").objectStore("world").get("main");
+      request.onsuccess = () => ok(request.result);
+      request.onerror = () => no(request.error);
+    });
+    db.close();
+    return world.media[0]?.seconds === 42;
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "一起聽歌" }).click();
+  await page.locator('[data-resume="42"]').waitFor({ state: "attached" });
   assert.deepEqual(failures, []);
   console.log(
-    "PASS phone chat, reload, sourced memory, export without key, clear, import, reload",
+    "PASS phone chat, memory, backup, YouTube restriction, position persistence and resume",
   );
 } finally {
   await browser.close();

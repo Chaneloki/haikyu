@@ -106,4 +106,4 @@ npm run backup
 
 ## 手機本機版
 
-GitHub Pages 網址提供免伺服器手機版。第一次打開在「設定」填入自己的 DeepSeek API Key，角色文字、聊天、記憶、朋友圈及媒體清單保存在該瀏覽器的 IndexedDB。手機版可按「匯出備份」下載 JSON，亦可匯入手機版或桌面版 `/api/export` 的 JSON。匯出檔不包括 API Key。請定期備份，因為清除網站資料、換瀏覽器或系統清理儲存空間會令本機資料消失。手機版目前沒有背景自主排程、本機影片上傳及 Fish Audio，YouTube 進度需要手動同步。手機直接呼叫 DeepSeek，API 金鑰保存在手機瀏覽器並會發送予 DeepSeek，勿在共用裝置填入。每日上限 20 次模型請求。
+GitHub Pages 網址 [chaneloki.github.io/haikyu](https://chaneloki.github.io/haikyu/) 提供免伺服器手機版。第一次打開在「設定」填入自己的 DeepSeek API Key，角色文字、聊天、記憶、朋友圈及媒體清單保存在該瀏覽器的 IndexedDB。手機版可按「匯出備份」下載 JSON，亦可匯入手機版或桌面版 `/api/export` 的 JSON。匯出檔不包括 API Key。請定期備份，因為清除網站資料、換瀏覽器或系統清理儲存空間會令本機資料消失。手機版播放器使用 YouTube 官方 IFrame API，播放時保存進度，重開頁面會從上次位置接續；影片不允許嵌入時會顯示原因、原站連結及手動同步。手機版目前沒有背景自主排程、本機影片上傳及 Fish Audio。手機直接呼叫 DeepSeek，API 金鑰保存在手機瀏覽器並會發送予 DeepSeek，勿在共用裝置填入。每日上限 20 次模型請求。
