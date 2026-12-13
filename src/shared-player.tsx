@@ -49,7 +49,7 @@ export function SharedPlayer({
   subtitle: string;
 }) {
   const host = useRef<HTMLDivElement>(null),
-    [failed, fail] = useState(false),
+    [failure, fail] = useState<number | "network" | null>(null),
     [manual, setManual] = useState(String(Math.floor(item.seconds)));
   const didPlay = useRef(false);
   const tick = useRef(onTick);
@@ -112,13 +112,13 @@ export function SharedPlayer({
               if (data === 1) started = true;
               if ([0, 1, 2].includes(data)) sample(true);
             },
-            onError: () => fail(true),
+            onError: ({ data }: { data: number }) => fail(data),
           },
         });
         interval = setInterval(() => sample(), 1000);
       })
       .catch(() => {
-        if (!closed) fail(true);
+        if (!closed) fail("network");
       });
     const leave = () => sample(true);
     window.addEventListener("pagehide", leave);
@@ -130,7 +130,7 @@ export function SharedPlayer({
       player?.destroy();
     };
   }, [item.id]);
-  const manualMode = failed || item.mode === "external";
+  const manualMode = failure !== null || item.mode === "external";
   return (
     <section className="sharedPlayer">
       {item.mode === "youtube" && <div className="ytScreen" ref={host} />}
@@ -141,7 +141,7 @@ export function SharedPlayer({
           ref={videoRef}
           preload="metadata"
           src={item.url}
-          onError={() => fail(true)}
+          onError={() => fail("network")}
           onLoadedMetadata={(e) => {
             e.currentTarget.currentTime = item.seconds;
           }}
@@ -183,8 +183,14 @@ export function SharedPlayer({
       )}
       {manualMode && (
         <p>
-          {failed
-            ? "播放器未能播放呢個項目，可以開原檔或原站繼續。"
+          {failure === 101 || failure === 150
+            ? "呢部影片嘅擁有者限制咗外部嵌入。可以喺 YouTube 觀看，返嚟後手動同步進度。"
+            : failure === 100
+              ? "呢部影片已移除或設為私人。可以開原站查看。"
+              : failure === 153
+                ? "YouTube 無法確認播放器來源。可以開原站觀看，返嚟後手動同步進度。"
+                : failure !== null
+                  ? "播放器未能播放呢個項目，可以開原檔或原站繼續。"
             : "呢個來源使用外部播放器。返嚟後可以記低進度。"}
         </p>
       )}

@@ -128,7 +128,7 @@ try {
     .fill("https://music.youtube.com/playlist?list=PLdemo");
   await page.getByRole("button", { name: "加入清單" }).click();
   await page.locator('[data-list="PLdemo"]').waitFor({ state: "attached" });
-  await page.getByText("播放器未能播放呢個項目", { exact: false }).waitFor();
+  await page.getByText("呢部影片嘅擁有者限制咗外部嵌入", { exact: false }).waitFor();
   await page.waitForFunction(async () => {
     const l = await (await fetch("/api/v1/media/library")).json();
     return l.items.some(
