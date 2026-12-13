@@ -66,15 +66,15 @@ try {
   await page.getByRole("button", { name: "設定" }).click();
   await page.getByRole("textbox", { name: "DeepSeek API Key" }).fill("fixture-key");
   await page.getByRole("button", { name: "聊天" }).click();
-  await page.getByLabel("訊息").fill("我喜歡紅茶");
+  await page.getByRole("textbox", { name: "訊息", exact: true }).fill("我喜歡紅茶");
   await page.getByRole("button", { name: "傳送" }).click();
   await page.getByText("我記得。").waitFor();
   await page.reload();
   await page.getByText("我記得。").waitFor();
-  await page.getByLabel("訊息").fill("分享一首你鍾意嘅歌");
+  await page.getByRole("textbox", { name: "訊息", exact: true }).fill("分享一首你鍾意嘅歌");
   await page.getByRole("button", { name: "傳送" }).click();
   await page.getByRole("link", { name: /見知らぬ糸/ }).waitFor();
-  await page.getByRole("button", { name: "回憶" }).click();
+  await page.getByRole("button", { name: "共同回憶" }).click();
   await page.getByText("朋友喜歡紅茶").waitFor();
   await page.getByRole("button", { name: "設定" }).click();
   const [download] = await Promise.all([
@@ -95,10 +95,10 @@ try {
   await page
     .locator('input[accept="application/json,.json"]')
     .setInputFiles(path);
-  await page.getByRole("button", { name: "回憶" }).click();
+  await page.getByRole("button", { name: "共同回憶" }).click();
   await page.getByText("朋友喜歡紅茶").waitFor();
   await page.reload();
-  await page.getByRole("button", { name: "回憶" }).click();
+  await page.getByRole("button", { name: "共同回憶" }).click();
   await page.getByText("朋友喜歡紅茶").waitFor();
   await page.route("https://www.youtube.com/iframe_api", (r) =>
     r.fulfill({
@@ -110,7 +110,8 @@ try {
       }};window.onYouTubeIframeAPIReady();`,
     }),
   );
-  await page.getByRole("button", { name: "一起聽歌" }).click();
+  await page.getByRole("button", { name: "陪伴" }).click();
+  await page.getByRole("button", { name: /一起聽歌/ }).first().click();
   await page.getByPlaceholder("貼上 YouTube 或媒體連結").fill("https://www.youtube.com/watch?v=VDdLF1YubI0");
   await page.getByRole("button", { name: "加入清單" }).click();
   await page.getByText("呢部影片嘅擁有者限制咗外部嵌入", { exact: false }).waitFor();
@@ -129,7 +130,8 @@ try {
     return world.media[0]?.seconds === 42;
   });
   await page.reload();
-  await page.getByRole("button", { name: "一起聽歌" }).click();
+  await page.getByRole("button", { name: "陪伴" }).click();
+  await page.getByRole("button", { name: /一起聽歌/ }).first().click();
   await page.locator('[data-resume="42"]').waitFor({ state: "attached" });
   assert.deepEqual(failures, []);
   console.log(

@@ -96,6 +96,22 @@
   margin: 12px 0;
   overflow-wrap: anywhere;
 }
+.perceptionHint {
+  color: var(--soft);
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 12px 0;
+}
+.sceneHint {
+  display: block;
+  margin: 12px 0;
+  font-size: 14px;
+}
+.sceneHint input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
 .companion small {
   color: var(--soft);
 }

@@ -127,6 +127,75 @@ test("Hinata chooses catalogue queries, recommends real results and carries the 
   }
 });
 
+test("自動觀影經過間隔後可判斷，毋須等待最近一次進度上傳", async () => {
+  const e = new CharacterEngine(":memory:");
+  const dir = mkdtempSync(join(tmpdir(), "aw-watch-auto-"));
+  const app = express();
+  app.use(express.json());
+  installPlayback(app, e, new Gateway(e, { ALLOW_PAID_AI: "no" }), dir);
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const post = async (path: string, body: object) => {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/media/${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  try {
+    const item = await post("add", {
+      kind: "video",
+      title: "測試影片",
+      url: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
+    });
+    const first = await post("react", {
+      id: item.id,
+      seconds: 324,
+      track: 0,
+      text: "",
+      scene: "朋友話：片中人物正解釋今日的工作",
+      automatic: true,
+    });
+    assert.equal(first.quiet, undefined);
+    const second = await post("react", {
+      id: item.id,
+      seconds: 325,
+      track: 0,
+      text: "",
+      automatic: true,
+    });
+    assert.deepEqual(second, { quiet: true, reason: "cooldown" });
+    const preview = await post("react", {
+      id: item.id,
+      seconds: 326,
+      track: 0,
+      text: "",
+      automatic: true,
+      preview: true,
+    });
+    assert.equal(preview.quiet, undefined);
+    const repeated = await post("react", {
+      id: item.id,
+      seconds: 327,
+      track: 0,
+      text: "",
+      automatic: true,
+      preview: true,
+    });
+    assert.deepEqual(repeated, { quiet: true, reason: "cooldown" });
+    assert.equal(e.db.prepare("select count(*) n from media_notes").get()?.n, 2);
+  } finally {
+    server.close();
+    await once(server, "close");
+    e.db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 import { searchYouTubeMusic } from "../server/youtube.ts";
 test("YouTube search restricts music and embedding and keeps the key out of URLs", async () => {
   const rows = await searchYouTubeMusic(

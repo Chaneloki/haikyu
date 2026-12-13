@@ -1,6 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  ArrowLeft, BookHeart, CheckCheck, Headphones, Heart, Images,
+  Languages, MessageCircle, Mic, Moon, Phone, Plus, Send, Settings2,
+  Sun, UserRound,
+} from "lucide-react";
+import {
   fresh,
   importWorld,
   readWorld,
@@ -341,108 +346,111 @@ function App() {
   try {
     if (active) mode = resolveMedia(active.url);
   } catch {}
+  const companionPage = ["陪伴", "一起聽歌", "一起睇戲"].includes(page);
+  const avatar = world.avatar || "./hinata.jpg";
   return (
-    <div className="phone">
-      <header>
-        <strong>ACROSS WORLDS</strong>
-        <small>{page}</small>
-      </header>
-      <main>
-        {page === "聊天" && (
+    <div className={"phone " + (world.dark ? "dark" : "")}>
+      <header className="phoneHeader">
+        {page === "聊天" ? (
           <>
-            {!world.apiKey && <p className="hint">測試模式：未連接 DeepSeek，翔陽暫時只會用固定回覆。可到設定輸入 API Key。</p>}
-            <div>
-              {world.messages.map((m) => (
-                <div
-                  key={m.id}
-                  className={"msg " + (m.actor === "user" ? "mine" : "")}
-                >
-                  <small>
-                    {m.actor === "user" ? "我" : "日向翔陽"} · {date(m.created)}
-                  </small>
-                  {link(m.text)}
-                  {m.image && <img src={m.image} />}
-                  {m.audio && <audio controls src={m.audio} />}
-                  {m.actor === "hinata" && !m.audio && world.fishKey && world.fishVoiceId && (
-                    <button
-                      disabled={busy}
-                      onClick={() => void run(() => speak(m))}
-                    >
-                      生成語音
-                    </button>
-                  )}
-                  {world.translation && m.zh && <small>{m.zh}</small>}
-                  {m.link && (
-                    <p>
-                      <a href={m.link.url} target="_blank" rel="noreferrer">
-                        {m.link.title} · {m.link.source} ↗
-                      </a>
-                    </p>
-                  )}
-                </div>
-              ))}
+            <img className="headerAvatar" src={avatar} alt="日向翔陽" />
+            <div className="identity">
+              <strong>日向翔陽</strong>
+              <small><i />{world.apiKey ? "私人對話" : "本機測試模式"}</small>
             </div>
-            <div ref={end} />
-            <div className="composer">
-              <input
-                aria-label="訊息"
-                placeholder="同翔陽講兩句…"
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void send();
-                }}
-              />
+            <div className="headerTools">
               <button
-                className="pill"
-                disabled={busy}
-                onClick={() => void send()}
-              >
-                傳送
-              </button>
-            </div>
-            <label className="photoPick">
-              分享圖片
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f)
-                    void run(async () => {
-                      const image = await picture(f);
-                      update((w) => {
-                        w.messages.push({
-                          id: id(),
-                          actor: "user",
-                          text: "分享咗一張相片",
-                          image,
-                          created: Date.now(),
-                        });
-                        return w;
-                      });
-                    });
-                }}
-              />
-            </label>
-            <div className="row">
-              <button disabled={busy || recording} onClick={() => void run(() => startRecording())}>
-                錄語音訊息
-              </button>
-              <button
-                disabled={busy || recording}
+                title="語音通話"
+                aria-label="語音通話"
                 onClick={() => {
                   callRef.current = true;
                   setCallOpen(true);
                   setCallStatus("按『開始講』，你講完後翔陽會回應。");
                 }}
-              >
-                語音通話
-              </button>
+              ><Phone /></button>
+              <button
+                title={world.translation ? "收起繁中翻譯" : "顯示繁中翻譯"}
+                aria-label={world.translation ? "收起繁中翻譯" : "顯示繁中翻譯"}
+                className={world.translation ? "selected" : ""}
+                onClick={() => update((w) => { w.translation = !w.translation; return w; })}
+              ><Languages /></button>
+              <button title="設定" aria-label="設定" onClick={() => setPage("設定")}><Settings2 /></button>
             </div>
-            {recording && !callOpen && (
-              <button className="pill" onClick={stopRecording}>停止錄音</button>
+          </>
+        ) : (
+          <>
+            {["一起聽歌", "一起睇戲", "設定"].includes(page) && (
+              <button title="返回" aria-label="返回" onClick={() => setPage(page === "設定" ? "聊天" : "陪伴")}><ArrowLeft /></button>
             )}
+            <strong className="pageTitle">{page === "回憶" ? "共同回憶" : page}</strong>
+            {page !== "設定" && <button className="headerEnd" title="設定" aria-label="設定" onClick={() => setPage("設定")}><Settings2 /></button>}
+          </>
+        )}
+      </header>
+      <main
+        className={page === "聊天" ? "chatPage" : "contentPage"}
+        style={page === "聊天" ? { backgroundImage: `linear-gradient(var(--shade),var(--shade)),url(${world.background || "./river.jpg"})` } : undefined}
+      >
+        {page === "聊天" && (
+          <>
+            <div className="phoneThread">
+              {!world.apiKey && <p className="testHint">測試模式 · 到設定輸入 DeepSeek API Key 後先會產生真正回覆。</p>}
+              {world.messages.map((m, i) => {
+                const previous = world.messages[i - 1];
+                const day = !previous || new Date(previous.created).toDateString() !== new Date(m.created).toDateString();
+                return (
+                  <React.Fragment key={m.id}>
+                    {day && <div className="dayStamp">{new Date(m.created).toLocaleDateString("zh-HK", { month: "long", day: "numeric" })}</div>}
+                    <div className={"chatMessage " + (m.actor === "user" ? "mine" : "")}>
+                      {m.actor === "hinata" && <img className="messageAvatar" src={avatar} alt="" />}
+                      <div className="messageBody">
+                        <div className="bubble">
+                          <div>{link(m.text)}</div>
+                          {m.image && <img src={m.image} alt="分享的圖片" />}
+                          {m.audio && <audio controls src={m.audio} />}
+                          {world.translation && m.zh && <div className="translation">{m.zh}</div>}
+                          {m.link && <p className="sourceCard"><a href={m.link.url} target="_blank" rel="noreferrer">{m.link.title} · {m.link.source} ↗</a></p>}
+                          {m.actor === "hinata" && !m.audio && world.fishKey && world.fishVoiceId && (
+                            <button className="listenButton" aria-label="生成語音" disabled={busy} onClick={() => void run(() => speak(m))}>♫ 日向聲音</button>
+                          )}
+                        </div>
+                        <small className="messageTime">{new Date(m.created).toLocaleTimeString("zh-HK", { hour: "2-digit", minute: "2-digit" })}{m.actor === "user" && <CheckCheck size={14} />}</small>
+                      </div>
+                    </div>
+                  </React.Fragment>
+                );
+              })}
+              <div ref={end} />
+            </div>
+            <div className="phoneDock">
+              {recording && !callOpen && (
+                <button className="recordStop" aria-label="停止錄音" onClick={stopRecording}>● 錄音中 · 按此停止</button>
+              )}
+              <div className="composer">
+                <label className="attachButton" title="分享圖片" aria-label="分享圖片">
+                  <Plus />
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void run(async () => {
+                        const image = await picture(f);
+                        update((w) => { w.messages.push({ id: id(), actor: "user", text: "分享咗一張相片", image, created: Date.now() }); return w; });
+                      });
+                    }}
+                  />
+                </label>
+                <input
+                  aria-label="訊息"
+                  placeholder="輸入訊息…"
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") void send(); }}
+                />
+                <button title="錄語音訊息" aria-label="錄語音訊息" disabled={busy || recording} onClick={() => void run(() => startRecording())}><Mic /></button>
+                <button className="sendButton" aria-label="傳送" title="傳送" disabled={busy || !draft.trim()} onClick={() => void send()}><Send /></button>
+              </div>
             {clip && !callOpen && (
               <section className="voicePanel">
                 <strong>語音訊息</strong>
@@ -499,10 +507,15 @@ function App() {
                 </div>
               </section>
             )}
+            </div>
           </>
         )}
         {page === "朋友圈" && (
           <>
+            <div className="socialCover" style={{ backgroundImage: `url(${world.background || "./river.jpg"})` }}>
+              <img src={avatar} alt="日向翔陽" />
+              <strong>朋友圈</strong>
+            </div>
             <textarea
               placeholder="今日有咩想分享？"
               value={draft}
@@ -520,9 +533,11 @@ function App() {
               </button>
             </div>
             {world.posts.map((p) => (
-              <article key={p.id}>
-                <b>{p.actor === "user" ? "我" : "日向翔陽"}</b>{" "}
-                <small>{date(p.created)}</small>
+              <article key={p.id} className="socialPost">
+                <div className="postIdentity">
+                  {p.actor === "hinata" ? <img src={avatar} alt="" /> : <span className="userFace"><UserRound /></span>}
+                  <div><b>{p.actor === "user" ? "我" : "日向翔陽"}</b><small>{date(p.created)}</small></div>
+                </div>
                 <p>{p.text}</p>
                 {p.image && <img src={p.image} />}
                 <div className="row">
@@ -537,7 +552,7 @@ function App() {
                       })
                     }
                   >
-                    ♡ {p.likes.length}
+                    <Heart fill={p.likes.includes("user") ? "currentColor" : "none"} /> {p.likes.length}
                   </button>
                   <button
                     onClick={() => {
@@ -556,7 +571,7 @@ function App() {
                         });
                     }}
                   >
-                    留言
+                    <MessageCircle /> {p.comments.length}
                   </button>
                 </div>
                 {p.comments.map((c) => (
@@ -569,8 +584,29 @@ function App() {
             {!world.posts.length && <p className="empty">仲未有人發佈。</p>}
           </>
         )}
+        {page === "陪伴" && (
+          <section className="companionHome">
+            <p className="eyebrow">同一個世界，一齊留喺呢段時間</p>
+            <h2>今日想同翔陽做咩？</h2>
+            <button onClick={() => setPage("一起聽歌")}>
+              <span className="tileIcon"><Headphones /></span>
+              <span><strong>一起聽歌</strong><small>共同歌單 · {world.media.filter((m) => m.kind === "music").length} 首</small></span>
+              <span className="tileArrow">›</span>
+            </button>
+            <button onClick={() => setPage("一起睇戲")}>
+              <span className="tileIcon"><Images /></span>
+              <span><strong>一起睇戲</strong><small>觀看清單 · {world.media.filter((m) => m.kind === "video").length} 部</small></span>
+              <span className="tileArrow">›</span>
+            </button>
+          </section>
+        )}
         {(page === "一起聽歌" || page === "一起睇戲") && (
           <>
+            <div className="mediaTabs">
+              <button className={page === "一起睇戲" ? "active" : ""} onClick={() => { setPage("一起睇戲"); setSelected(""); }}>一起睇戲</button>
+              <button className={page === "一起聽歌" ? "active" : ""} onClick={() => { setPage("一起聽歌"); setSelected(""); }}>一起聽歌</button>
+            </div>
+            <h2>{page === "一起聽歌" ? "我哋嘅共同歌單" : "我哋嘅放映室"}</h2>
             <form
               className="row"
               onSubmit={(e) => {
@@ -647,7 +683,23 @@ function App() {
         )}
         {page === "回憶" && (
           <>
-            <h2>共同記憶</h2>
+            <p className="eyebrow">共同回憶</p>
+            <h2>我哋留低嘅片段</h2>
+            <section className="memoryGroup">
+              <h3><Headphones /> 共同歌單</h3>
+              {world.media.filter((m) => m.kind === "music").slice(0, 4).map((m) => (
+                <button key={m.id} onClick={() => { setSelected(m.id); setPage("一起聽歌"); }}>{m.title}<small>{m.seconds > 0 ? "聽到 " + Math.floor(m.seconds / 60) + " 分鐘" : "已加入清單"}</small></button>
+              ))}
+              {!world.media.some((m) => m.kind === "music") && <small>未有共同選曲。</small>}
+            </section>
+            <section className="memoryGroup">
+              <h3><Images /> 觀看清單</h3>
+              {world.media.filter((m) => m.kind === "video").slice(0, 4).map((m) => (
+                <button key={m.id} onClick={() => { setSelected(m.id); setPage("一起睇戲"); }}>{m.title}<small>{m.seconds > 0 ? "睇到 " + Math.floor(m.seconds / 60) + " 分鐘" : "已加入清單"}</small></button>
+              ))}
+              {!world.media.some((m) => m.kind === "video") && <small>未有觀看項目。</small>}
+            </section>
+            <h3>共同記憶</h3>
             {world.memories.map((m) => (
               <article key={m.id}>
                 <small>
@@ -680,6 +732,7 @@ function App() {
                 </button>
               </article>
             ))}
+            {!world.memories.length && <p className="hint">重要嘅對話同經歷會喺呢度保存，你亦可以自己記低。</p>}
             <div className="row">
               <input
                 placeholder="新增記憶"
@@ -711,6 +764,24 @@ function App() {
         {page === "設定" && (
           <>
             <h2>角色與資料</h2>
+            <div className="row appearanceRow">
+              <img className="headerAvatar" src={avatar} alt="日向頭像" />
+              <label className="photoPick">更換日向頭像
+                <input type="file" accept="image/*" onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void run(async () => { const data = await picture(f); update((w) => { w.avatar = data; return w; }); });
+                }} />
+              </label>
+              <label className="photoPick">更換聊天背景
+                <input type="file" accept="image/*" onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void run(async () => { const data = await picture(f); update((w) => { w.background = data; return w; }); });
+                }} />
+              </label>
+              <button onClick={() => update((w) => { w.dark = !w.dark; return w; })}>
+                {world.dark ? <Sun /> : <Moon />}{world.dark ? "淺色" : "深色"}
+              </button>
+            </div>
             <label>
               日向人設
               <textarea
@@ -830,20 +901,24 @@ function App() {
         {busy && <p role="status">翔陽回應緊…</p>}
         {error && <p role="alert">{error}</p>}
       </main>
-      <nav>
-        {["聊天", "朋友圈", "一起聽歌", "一起睇戲", "回憶", "設定"].map((n) => (
+      <nav className="phoneNav">
+        {(["聊天", "朋友圈", "陪伴", "回憶"] as const).map((n, i) => {
+          const Icon = [MessageCircle, Images, Headphones, BookHeart][i];
+          return (
           <button
             key={n}
-            className={page === n ? "active" : ""}
+            className={page === n || (n === "陪伴" && companionPage) ? "active" : ""}
             onClick={() => {
               setPage(n);
               setDraft("");
               setError("");
             }}
           >
-            {n}
+            <Icon fill={page === n || (n === "陪伴" && companionPage) ? "currentColor" : "none"} />
+            <span>{n === "回憶" ? "共同回憶" : n}</span>
           </button>
-        ))}
+          );
+        })}
       </nav>
     </div>
   );

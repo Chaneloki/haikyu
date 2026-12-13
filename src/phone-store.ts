@@ -45,6 +45,9 @@ export type Media = {
 export type World = {
   version: 1;
   profile: string;
+  avatar?: string;
+  background?: string;
+  dark?: boolean;
   messages: Message[];
   memories: Memory[];
   posts: Post[];
@@ -136,6 +139,14 @@ export function importWorld(raw: unknown): World {
       events = new Map(
         (input.events as Record<string, unknown>[]).map((e) => [e.id, e]),
       );
+    const settings = new Map(
+      ((input.settings || []) as Record<string, unknown>[]).map((s) => [String(s.key), String(s.value || "")]),
+    );
+    for (const key of ["avatar", "background"] as const) {
+      const value = settings.get(key) || "";
+      if (/^data:image\/(?:jpeg|png|webp);base64,/i.test(value) && value.length < 4_000_000)
+        w[key] = value;
+    }
     const profiles = input.profiles as Record<string, unknown>[];
     const last = profiles.at(-1);
     if (last) w.profile = JSON.stringify(JSON.parse(String(last.body)));

@@ -384,6 +384,8 @@ function Session({
     serial = useRef(Promise.resolve()),
     previous = useRef<Uint8ClampedArray | null>(null);
   const [text, setText] = useState(""),
+    [scene, setScene] = useState(""),
+    [autoStatus, setAutoStatus] = useState(""),
     [sub, setSub] = useState(""),
     [vision, setVision] = useState(false),
     [audio, setAudio] = useState(false),
@@ -429,12 +431,10 @@ function Session({
     }
     return c.toDataURL("image/jpeg", 0.6).split(",")[1];
   }
-  const remarkedTrack = useRef<number | null>(null);
-  async function react(manual: boolean) {
+  async function react(manual: boolean, preview = false) {
     if (lock.current) return;
     lock.current = true;
     working(true);
-    lastRemark.current = Date.now();
     try {
       const cues = video.current?.textTracks[0]?.activeCues;
       const currentCue =
@@ -444,7 +444,10 @@ function Session({
               .join(" ")
               .slice(-600)
           : undefined;
-      if (!manual && currentCue) return;
+      if (!manual && currentCue) {
+        setAutoStatus("影片正有字幕對白，翔陽等呢句講完先考慮發言。");
+        return;
+      }
       const subtitle =
         currentCue ||
         (sampleSubs &&
@@ -453,28 +456,39 @@ function Session({
           ? lastCue.current.text
           : undefined);
       const image = frame();
-      if (!manual && vision && !image && !subtitle && !audio) return;
-      if (!manual && !image && !audio && !subtitle) {
-        if (remarkedTrack.current === pos.current.track) return;
-        remarkedTrack.current = pos.current.track;
+      if (!manual && !preview && vision && !image && !subtitle && !audio && !scene) {
+        setAutoStatus("未有新畫面；翔陽暫時保持安靜。");
+        lastRemark.current = Date.now();
+        return;
       }
-      await request("react", {
+      lastRemark.current = Date.now();
+      const outcome = await request<{ quiet?: boolean; reason?: string }>("react", {
         id: item.id,
         ...pos.current,
         text: manual ? text : "",
+        scene: scene.trim() || undefined,
         frame: image,
         subtitle: subtitle || undefined,
         audio,
         authorized: vision || audio || sampleSubs,
         automatic: !manual,
+        preview,
       });
       if (alive.current) {
+        setAutoStatus(
+          outcome.quiet
+            ? outcome.reason === "cooldown"
+              ? "剛檢查過，等下一個合適時機再講。"
+              : "翔陽今次選擇一齊安靜睇。"
+            : "翔陽剛剛分享咗想法。",
+        );
         if (manual) setText("");
         await reload();
       }
     } catch (e) {
       if (alive.current) {
         frequency(0);
+        setAutoStatus("自動發言暫停，請檢查服務或預算。");
         onError(e);
       }
     } finally {
@@ -584,6 +598,11 @@ function Session({
               onChange={(e) => {
                 frequency(Number(e.target.value));
                 lastRemark.current = Date.now();
+                setAutoStatus(
+                  Number(e.target.value)
+                    ? "播放時先等最少間隔，之後翔陽會按情境決定講或保持安靜。"
+                    : "翔陽會等你先開口。",
+                );
               }}
             >
               <option value="0">只喺我開口時</option>
@@ -593,6 +612,26 @@ function Session({
           </label>
         )}
       </div>
+      {item.mode !== "upload" && (
+        <p className="perceptionHint">
+          呢個來源只提供標題同播放進度；翔陽讀唔到影片對白、字幕或聲音。你可以講述而家嘅片段，佢會知道係你提供嘅資料。
+        </p>
+      )}
+      <label className="sceneHint">
+        而家片段或一句對白（可選）
+        <input
+          value={scene}
+          maxLength={600}
+          placeholder="例如：主角剛剛講咗…"
+          onChange={(e) => setScene(e.target.value)}
+        />
+      </label>
+      {freq > 0 && <small role="status">{autoStatus}</small>}
+      {item.mode !== "external" && (
+        <button disabled={busy} onClick={() => void react(false, true)}>
+          即刻試翔陽會否發言
+        </button>
+      )}
       {notes.map((n) => (
         <div key={n.id} className="mediaNote">
           <small>

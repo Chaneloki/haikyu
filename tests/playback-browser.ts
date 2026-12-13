@@ -136,6 +136,10 @@ try {
         i.track === 2 && i.seconds === 33,
     );
   });
+  await page.clock.install();
+  await page.getByLabel("翔陽發言").selectOption("90");
+  await page.clock.fastForward(91_000);
+  await page.getByText("翔陽剛剛分享咗想法。").waitFor();
   const list = (await lib()).items.find(
     (i: { playlist: string }) => i.playlist === "PLdemo",
   );

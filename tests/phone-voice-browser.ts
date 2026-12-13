@@ -65,7 +65,7 @@ try {
   await page.getByRole("button", { name: "傳送語音" }).click();
   await page.getByText("今日練咗發球。").waitFor();
   await page.getByRole("button", { name: "生成語音" }).click();
-  await page.locator(".msg audio").first().waitFor();
+  await page.locator(".chatMessage audio").first().waitFor();
   await page.getByRole("button", { name: "語音通話" }).click();
   await page.getByRole("button", { name: "開始講" }).click();
   await page.getByRole("button", { name: "講完，送出" }).waitFor();
@@ -74,7 +74,7 @@ try {
   await page.getByText("到你講，按『開始講』。").waitFor();
   await page.getByRole("button", { name: "掛斷" }).click();
   await page.reload();
-  assert.equal(await page.locator(".msg audio").count(), 4);
+  assert.equal(await page.locator(".chatMessage audio").count(), 4);
   await page.getByRole("button", { name: "設定" }).click();
   const [backup] = await Promise.all([
     page.waitForEvent("download"),

@@ -28,10 +28,12 @@ export const playbackWrites = {
   "media/react": z.strictObject({
     ...at,
     text: z.string().trim().max(1000),
+    scene: z.string().trim().max(600).optional(),
     subtitle: z.string().max(600).optional(),
     frame: z.base64().max(150000).optional(),
     audio: z.boolean().default(false),
     automatic: z.boolean().default(false),
+    preview: z.boolean().default(false),
     authorized: z.boolean().default(false),
   }),
 };

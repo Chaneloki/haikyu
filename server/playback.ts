@@ -303,24 +303,33 @@ export function installPlayback(
       seconds,
       track,
       text,
+      scene,
       subtitle,
       frame,
       audio,
       authorized,
       automatic,
+      preview,
     } = schema["media/react"].parse(req.body);
     const item = get(id),
       model = models.parse(e.get("model"));
-    if (automatic) {
+    if (automatic && !preview) {
       if (
-        !item.played ||
-        Date.now() - item.played > 30000 ||
+        seconds < 15 ||
         Date.now() - Number(e.get("mediaRemark:" + id)) < 90000
       ) {
-        res.json({ quiet: true });
+        res.json({ quiet: true, reason: "cooldown" });
         return;
       }
       e.set("mediaRemark:" + id, String(Date.now()));
+    }
+    if (preview) {
+      if (!automatic) throw new ApiError(400, "INVALID_INPUT");
+      if (Date.now() - Number(e.get("mediaPreview:" + id)) < 30000) {
+        res.json({ quiet: true, reason: "cooldown" });
+        return;
+      }
+      e.set("mediaPreview:" + id, String(Date.now()));
     }
     if ((frame || audio || subtitle) && (!authorized || item.mode !== "upload"))
       throw new ApiError(403, "PERCEPTION_DISABLED");
@@ -349,12 +358,19 @@ export function installPlayback(
         : z.union([pair, z.object({ quiet: z.literal(true) })]).parse(
             await g.media(
               model,
-              '依眼前情境留一句自然日文反應，及繁中翻譯。自動反應時可回 {"quiet":true} 保持安靜，朋友開口時請回答。輸出 JSON {"ja":"日文","zh":"繁中"}。',
+              '你同朋友一齊觀看或聆聽。只根據實際提供嘅字幕、轉寫、畫面、朋友描述或對話回應。朋友提供嘅描述要當作朋友所講，唔好扮自己看到或聽到。若只有標題同時間，你唔知道影片對白、情節或歌曲聲音；可從共同陪伴、自己生活或已知記憶自然講一句，否則回 {"quiet":true}。避免重複講標題、問泛泛問題或劇透。朋友開口時請回答。輸出 JSON {"ja":"日文","zh":"繁中"}。',
               {
                 自動反應: automatic,
+                資料來源:
+                  frame || subtitle || speech
+                    ? "已授權感知資料"
+                    : scene
+                      ? "朋友提供的片段描述"
+                      : "只有標題及播放位置，未感知影片內容",
                 標題: item.title,
                 秒數: seconds,
                 朋友留言: text,
+                朋友提供的片段描述: scene,
                 已播放字幕: subtitle,
                 剛才轉寫: speech,
                 剛才交流: history,
@@ -367,7 +383,7 @@ export function installPlayback(
           );
       if ("quiet" in result) {
         if (automatic) {
-          res.json({ quiet: true });
+          res.json({ quiet: true, reason: "chose_quiet" });
           return;
         }
         throw new ApiError(502, "INVALID_TRANSLATION");

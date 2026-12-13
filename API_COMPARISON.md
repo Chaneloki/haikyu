@@ -38,6 +38,8 @@ YouTube Music 支援分享歌曲及歌單網址。此版本接受分享連結，
 
 Google 另提供 YouTube Data API 的搜尋端點，需配置 Google API 專案及配額。此版本直接使用既有 Apple Music 日本區目錄搜尋服務，另提供 YouTube Music 官方搜尋頁。伺服器可選設定 YOUTUBE_DATA_API_KEY 後改用 search.list 搜尋可嵌入音樂影片。預設使用 Apple 目錄，測試未消耗 Google 專案配額。[search.list](https://developers.google.com/youtube/data/reference/rest/v3/search/list)
 
+2026-12-14 補核：[YouTube IFrame Player API](https://developers.google.com/youtube/iframe_api_reference) 提供播放狀態、時間及字幕顯示選項，沒有向外頁提供目前對白文字的接口。[captions.download](https://developers.google.com/youtube/data/reference/rest/v3/captions/download) 要求有編輯該影片字幕的權限及 OAuth；一般觀看者不能據此讀取任意影片字幕。因此外部 YouTube 觀影只會用標題、進度和用戶明確提供的片段描述，不會假裝讀到聲音或對白。
+
 ## 2026-12-14 Fish 瀏覽器語音核對
 
 [Fish TTS 官方接口](https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech) 確認 `POST /v1/tts`、Bearer Key、`model: s3-pro-free`、`reference_id` 及 MP3 輸出。[Fish ASR 官方接口](https://docs.fish.audio/api-reference/endpoint/openapi-v1/speech-to-text) 確認 `POST /v1/asr`、multipart 錄音、`model: transcribe-2-pro`、WebM 和 MP4/M4A 等瀏覽器格式及 `text` 回傳。以 GitHub Pages Origin 對兩個端點發 OPTIONS 預檢，均回 `204` 和允許跨來源標頭；未使用真實金鑰發語音請求。TTS 開發免費層有使用限制，ASR Pro 可能收費；實際帳單、香港帳戶權限及 Safari 錄音仍待本人裝置及帳戶驗證。瀏覽器直接持有金鑰，安全性不等於伺服器端秘密保管。
