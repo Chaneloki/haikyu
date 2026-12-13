@@ -185,3 +185,66 @@ test("拒絕錯誤音訊，Fish 僅送日文和授權 ID 至測試模型", async
   );
   assert.equal(calls, 1);
 });
+
+test("翔陽喺聊天揀搜尋詞，經真實結果先分享歌曲連結", async () => {
+  const engine = new CharacterEngine(":memory:");
+  engine.set("model", "deepseek-flash");
+  engine.set("discoveryConsent", "deepseek-flash");
+  const queries: string[] = [];
+  let calls = 0;
+  const gateway = new Gateway(
+    engine,
+    { ALLOW_PAID_AI: "yes", DEEPSEEK_API_KEY: "fixture" },
+    async (_, init) => {
+      calls++;
+      const payload = JSON.parse(String(init?.body));
+      if (calls === 2) assert.match(payload.messages[1].content, /見知らぬ糸/);
+      return Response.json({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify(
+                calls === 1
+                  ? {
+                      messages: [one],
+                      search: { source: "music", query: "スピッツ" },
+                    }
+                  : {
+                      messages: [
+                        {
+                          ja: "この曲、気になるんだ。",
+                          zh: "呢首歌令我好奇。",
+                        },
+                      ],
+                    },
+              ),
+            },
+          },
+        ],
+        usage: { prompt_tokens: 100, completion_tokens: 40 },
+      });
+    },
+  );
+  const provider = {
+    async search(input: { query: string }) {
+      queries.push(input.query);
+      return [
+        {
+          source: "music" as const,
+          title: "見知らぬ糸",
+          url: "https://music.apple.com/jp/album/verified",
+          snippet: "スピッツ",
+        },
+      ];
+    },
+  };
+  const c = new Conversation(gateway, noon, provider);
+  c.enqueue("分享一首你鍾意嘅歌畀我", null, randomUUID(), noon);
+  await c.tick(noon + 2000);
+  assert.deepEqual(queries, ["スピッツ"]);
+  assert.equal(calls, 2);
+  const shared = engine.db
+    .prepare("select article from messages where article is not null")
+    .get();
+  assert.match(String(shared?.article), /music.apple.com/);
+});

@@ -417,11 +417,7 @@ export class Conversation {
           .get(batch.at(-1)!.id)!.medium,
       );
       turn.medium = mode;
-      turn.canSearch =
-        mode === "text" &&
-        turn.allowLater &&
-        this.autoDiscovery &&
-        this.discoveryDay(now) !== this.e.get("discoveryDay");
+      turn.canSearch = mode === "text" && this.autoDiscovery;
       if (mode === "voice" || mode === "call") turn.allowLater = false;
       turn.images = [];
       for (const row of batch) {
@@ -458,10 +454,27 @@ export class Conversation {
         }
       }
       const start = performance.now();
-      const { output, hkd, inputChars, elapsed } = await this.gateway.compose(
+      let { output, hkd, inputChars, elapsed } = await this.gateway.compose(
         model,
         turn,
       );
+      if (turn.canSearch && !turn.article) {
+        const request = proposal.safeParse(output.search);
+        if (request.success) {
+          turn.article = await discover(
+            this.provider,
+            request.data.query,
+            request.data.source,
+          );
+          if (turn.article) {
+            const informed = await this.gateway.compose(model, turn);
+            output = informed.output;
+            hkd += informed.hkd;
+            inputChars += informed.inputChars;
+            elapsed += informed.elapsed;
+          }
+        }
+      }
       const finished = now + Math.round(performance.now() - start);
       this.e.atomic(() => {
         const newer = this.waiting;
@@ -509,6 +522,7 @@ export class Conversation {
         const topic = proposal.safeParse(output.search);
         if (
           turn.canSearch &&
+          !turn.article &&
           this.autoDiscovery &&
           this.typingUntil <= finished &&
           this.e.get("followups") !== "off" &&

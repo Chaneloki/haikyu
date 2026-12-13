@@ -41,3 +41,7 @@ npm ci
 npm run build
 npm test
 ```
+
+## Persistent phone access
+
+GitHub Pages at `https://chaneloki.github.io/haikyu/` cannot run the Express API or SQLite database. The live service must run on a host with persistent storage. On Render, choose a paid web-service instance and attach a persistent disk at `/var/data`. Set `DATA_DIR=/var/data`, `NODE_ENV=production`, and a strong `APP_PASSWORD`. Point the phone at the resulting HTTPS service URL. The current free Blueprint uses temporary storage and is only suitable for a disposable trial. The local macOS voice utilities require a separate Linux-compatible setup on Render.
