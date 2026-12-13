@@ -5,6 +5,8 @@ export type Message = {
   zh?: string;
   created: number;
   image?: string;
+  audio?: string;
+  medium?: "text" | "voice" | "call";
   link?: { title: string; url: string; source: string; snippet: string };
 };
 export type Memory = {
@@ -48,6 +50,9 @@ export type World = {
   posts: Post[];
   media: Media[];
   apiKey: string;
+  fishKey?: string;
+  fishVoiceId?: string;
+  voiceUsage?: { date: string; count: number };
   calls: { date: string; count: number };
   translation: boolean;
 };
@@ -60,6 +65,9 @@ export const fresh = (): World => ({
   posts: [],
   media: [],
   apiKey: "",
+  fishKey: "",
+  fishVoiceId: "",
+  voiceUsage: { date: "", count: 0 },
   calls: { date: "", count: 0 },
   translation: true,
 });
@@ -115,7 +123,13 @@ export function importWorld(raw: unknown): World {
       !Array.isArray(w.media)
     )
       throw Error("備份內容不完整");
-    return { ...w, apiKey: "", calls: { date: "", count: 0 } };
+    return {
+      ...w,
+      apiKey: "",
+      fishKey: "",
+      calls: { date: "", count: 0 },
+      voiceUsage: { date: "", count: 0 },
+    };
   }
   if (Array.isArray(input.profiles) && Array.isArray(input.events)) {
     const w = fresh(),

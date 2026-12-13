@@ -184,6 +184,24 @@ textarea {
   background: #fff2e8;
   border-radius: 9px;
 }
+.phone .voicePanel {
+  border: 1px solid #e8dfd4;
+  background: #fcfaf6;
+  padding: 14px;
+  margin: 12px 0;
+}
+.phone audio {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+}
+.phone .voicePanel input,
+.phone label > input[type="password"],
+.phone label > input:not([type]) {
+  display: block;
+  width: 100%;
+  margin: 6px 0 12px;
+}
 .phone details {
   margin: 16px 0;
 }

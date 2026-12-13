@@ -104,6 +104,10 @@ npm run backup
 
 如已開通 YouTube Data API，可在伺服器環境設定 YOUTUBE_DATA_API_KEY，重啟後「搜尋歌曲」會直接列出可嵌入音樂影片。留空即使用 Apple Music 目錄。以 npm run e2e:playback 執行共同娛樂瀏覽器測試。
 
-## 手機本機版
+## GitHub Pages 瀏覽器版
 
-GitHub Pages 網址 [chaneloki.github.io/haikyu](https://chaneloki.github.io/haikyu/) 提供免伺服器手機版。第一次打開在「設定」填入自己的 DeepSeek API Key，角色文字、聊天、記憶、朋友圈及媒體清單保存在該瀏覽器的 IndexedDB。手機版可按「匯出備份」下載 JSON，亦可匯入手機版或桌面版 `/api/export` 的 JSON。匯出檔不包括 API Key。請定期備份，因為清除網站資料、換瀏覽器或系統清理儲存空間會令本機資料消失。手機版播放器使用 YouTube 官方 IFrame API，播放時保存進度，重開頁面會從上次位置接續；影片不允許嵌入時會顯示原因、原站連結及手動同步。手機版目前沒有背景自主排程、本機影片上傳及 Fish Audio。手機直接呼叫 DeepSeek，API 金鑰保存在手機瀏覽器並會發送予 DeepSeek，勿在共用裝置填入。每日上限 20 次模型請求。
+GitHub Pages 網址 [chaneloki.github.io/haikyu](https://chaneloki.github.io/haikyu/) 可在手機或電腦打開，無需 Mac 開機。第一次打開在「設定」填入自己的 DeepSeek API Key，角色文字、聊天、記憶、朋友圈、媒體清單及語音訊息保存在該瀏覽器的 IndexedDB。可按「匯出備份」下載 JSON，亦可匯入瀏覽器版或桌面版 `/api/export` 的 JSON。匯出檔不包括 DeepSeek 或 Fish API Key，但包括已保存的錄音及合成聲音。請定期備份，因為清除網站資料、換瀏覽器或系統清理儲存空間會令本機資料消失。
+
+瀏覽器版播放器使用 YouTube 官方 IFrame API，播放時保存進度，重開頁面會從上次位置接續；影片不允許嵌入時會顯示原因、原站連結及手動同步。聊天可按「錄語音訊息」，預聽後用 Fish 轉寫或手動填入文字，傳送後保存錄音、文字及翔陽回覆。翔陽訊息可按「生成語音」。設定頁可輸入 Fish API Key 和有使用權的 Voice ID 或 fish.audio/m/ 連結，按「測試連線及試聽」。語音通話採逐輪按鍵錄音、Fish 轉寫、DeepSeek 回覆、Fish 合成日文聲音；沒有持續串流或背景通話。Fish TTS 使用 s3-pro-free，轉寫使用 transcribe-2-pro，後者可能收費。未輸入金鑰不會呼叫 Fish。每日最多 20 次模型請求及 20 次 Fish 語音請求，配額限制只在本機執行。
+
+目前 GitHub Pages 與本機伺服器仍有兩套前端流程及獨立資料，尚未達到手機、電腦所有功能完全相同的要求。尤其背景自主排程、本機影片上傳、字幕畫面感知及桌面後台仍未移植。兩者只可透過手動匯出／匯入搬移資料，不會同步。瀏覽器版金鑰儲存在本機 IndexedDB，會由瀏覽器直接發送到 DeepSeek 或 Fish；共用裝置不宜輸入金鑰。

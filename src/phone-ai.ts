@@ -1,7 +1,7 @@
 import type { World } from "./phone-store";
 export async function answer(
   world: World,
-  task: "chat" | "post" | "comment",
+  task: "chat" | "post" | "comment" | "call",
   input: string,
 ) {
   if (!world.apiKey) throw Error("請先到設定輸入 DeepSeek API Key");
@@ -40,6 +40,8 @@ export async function answer(
       ? "寫一則你的日常朋友圈，內容有自己生活的細節，不必每次提朋友。"
       : task === "comment"
         ? "對朋友的動態自然留言，簡短貼題。"
+        : task === "call"
+          ? "你正在同朋友逐輪語音通話。講一兩句自然口語，不要長篇解說。錄音只提供轉寫文字，不能聲稱聽到語氣或背景聲。"
         : "在私人聊天延續對話。朋友要歌曲或真實連結時先表示你想找甚麼，結果會由系統搜尋。") +
     " 相關私人記憶：" +
     JSON.stringify(memory);

@@ -64,7 +64,7 @@ await page.route("https://itunes.apple.com/search?*", (route) =>
 try {
   await page.goto("http://127.0.0.1:7778/phone.html");
   await page.getByRole("button", { name: "設定" }).click();
-  await page.getByPlaceholder("只存在這部手機").fill("fixture-key");
+  await page.getByRole("textbox", { name: "DeepSeek API Key" }).fill("fixture-key");
   await page.getByRole("button", { name: "聊天" }).click();
   await page.getByLabel("訊息").fill("我喜歡紅茶");
   await page.getByRole("button", { name: "傳送" }).click();
