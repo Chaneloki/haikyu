@@ -1,0 +1,176 @@
+:root {
+  font:
+    16px/1.6 -apple-system,
+    BlinkMacSystemFont,
+    "PingFang TC",
+    sans-serif;
+  color: #322f2c;
+  background: #fcfaf6;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+button {
+  border: 0;
+  background: #fff2e8;
+  color: #843c20;
+  border-radius: 10px;
+  padding: 9px 13px;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.55;
+}
+input,
+textarea,
+select {
+  border: 1px solid #e8dfd4;
+  border-radius: 9px;
+  padding: 10px;
+  background: white;
+  color: #322f2c;
+}
+textarea {
+  width: 100%;
+  min-height: 110px;
+}
+.phone {
+  max-width: 760px;
+  margin: auto;
+  min-height: 100dvh;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+}
+.phone header {
+  padding: 16px;
+  border-bottom: 1px solid #eee6de;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.phone header strong {
+  font-size: 20px;
+}
+.phone main {
+  flex: 1;
+  padding: 16px 16px 100px;
+  overflow: auto;
+}
+.phone nav {
+  position: sticky;
+  bottom: 0;
+  background: #fff;
+  border-top: 1px solid #eee6de;
+  display: flex;
+  justify-content: space-around;
+  padding: 6px;
+}
+.phone nav button {
+  font-size: 14px;
+  background: none;
+  color: #746b64;
+  padding: 10px 5px;
+}
+.phone nav .active {
+  color: #ed672a;
+  font-weight: 700;
+}
+.phone article {
+  padding: 14px 0;
+  border-bottom: 1px solid #eee6de;
+}
+.phone article small,
+.hint {
+  color: #726d67;
+}
+.phone .msg {
+  max-width: 86%;
+  padding: 11px 14px;
+  border-radius: 14px;
+  margin: 12px 0;
+  background: #f8f6f1;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.phone .mine {
+  margin-left: auto;
+  background: #ffe8d7;
+}
+.phone .msg small {
+  display: block;
+}
+.phone .composer {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+.phone .composer input {
+  flex: 1;
+  min-width: 0;
+}
+.phone .pill {
+  background: #ee6b2e;
+  color: white;
+}
+.phone .row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.phone .row > input {
+  flex: 1;
+  min-width: 130px;
+}
+.phone h2 {
+  font-size: 20px;
+}
+.phone img {
+  max-width: 100%;
+  max-height: 300px;
+  border-radius: 8px;
+}
+.phone iframe,
+.phone video {
+  width: 100%;
+  aspect-ratio: 16/9;
+  border: 0;
+  background: #111;
+}
+.phone a {
+  color: #b84c21;
+}
+.phone [role="alert"] {
+  color: #a72917;
+}
+.phone .photoPick input {
+  display: none;
+}
+.phone .photoPick {
+  display: inline-block;
+  padding: 8px;
+  background: #fff2e8;
+  border-radius: 9px;
+}
+.phone details {
+  margin: 16px 0;
+}
+.phone summary {
+  cursor: pointer;
+}
+.phone .empty {
+  color: #716b64;
+  text-align: center;
+  padding: 35px 10px;
+}

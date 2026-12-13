@@ -103,3 +103,7 @@ npm run backup
 影片存在 DATA_DIR/media。執行 npm run backup 時，每份有上傳影片的 SQLite 備份都附有同名 .media 目錄。還原時將目錄放回 DATA_DIR/media，SQLite 檔放回 DATA_DIR/world.sqlite。
 
 如已開通 YouTube Data API，可在伺服器環境設定 YOUTUBE_DATA_API_KEY，重啟後「搜尋歌曲」會直接列出可嵌入音樂影片。留空即使用 Apple Music 目錄。以 npm run e2e:playback 執行共同娛樂瀏覽器測試。
+
+## 手機本機版
+
+GitHub Pages 網址提供免伺服器手機版。第一次打開在「設定」填入自己的 DeepSeek API Key，角色文字、聊天、記憶、朋友圈及媒體清單保存在該瀏覽器的 IndexedDB。手機版可按「匯出備份」下載 JSON，亦可匯入手機版或桌面版 `/api/export` 的 JSON。匯出檔不包括 API Key。請定期備份，因為清除網站資料、換瀏覽器或系統清理儲存空間會令本機資料消失。手機版目前沒有背景自主排程、本機影片上傳及 Fish Audio，YouTube 進度需要手動同步。手機直接呼叫 DeepSeek，API 金鑰保存在手機瀏覽器並會發送予 DeepSeek，勿在共用裝置填入。每日上限 20 次模型請求。
