@@ -21,6 +21,8 @@ import { OnlineSearch } from "./search.ts";
 import { choice, keyword } from "./discovery.ts";
 import { pair } from "./rhythm.ts";
 import { transcribeSegment, binary } from "./media.ts";
+import { parseTimedText, contextAt, type Cue, type Interval } from "../shared/media-context.ts";
+import type { GeminiMedia } from "./gemini.ts";
 
 export function installPlayback(
   app: Express,
@@ -28,6 +30,7 @@ export function installPlayback(
   g: Gateway,
   dir: string,
   online = new OnlineSearch(),
+  gemini?: GeminiMedia,
 ) {
   const db = e.db,
     folder = resolve(dir, "media");
@@ -87,6 +90,46 @@ export function installPlayback(
         .all(),
     }),
   );
+  const cuesFor = (id: string, track: number) => db.prepare("select start,end,text,translation,speaker,source,uncertain from media_cues where item=? and track=? order by start").all(id, track) as unknown as Cue[];
+  const rangesFor = (id: string, track: number) => db.prepare("select start,end from media_watched where item=? and track=? order by start").all(id, track) as Interval[];
+  app.get("/api/media/context/:id", (req, res) => {
+    const item = get(z.uuid().parse(req.params.id));
+    const track = z.coerce.number().int().min(0).max(100000).parse(req.query.track || 0);
+    res.json({ cues: cuesFor(item.id, track), watched: rangesFor(item.id, track), analysis: db.prepare("select start,end,summary,source,uncertain from media_analysis where item=? order by start").all(item.id), diagnostic: db.prepare("select * from media_diagnostics where item=?").get(item.id) || null });
+  });
+  app.post("/api/media/transcript", (req, res) => {
+    const { id, track, text } = z.strictObject({ id: z.uuid(), track: z.number().int().min(0).max(100000).default(0), text: z.string().min(1).max(1000000) }).parse(req.body);
+    get(id);
+    const cues = parseTimedText(text);
+    if (!cues.length || cues.length > 10000) throw new ApiError(400, "INVALID_TRANSCRIPT");
+    e.atomic(() => {
+      db.prepare("delete from media_cues where item=? and track=? and source='imported'").run(id, track);
+      const insert = db.prepare("insert or ignore into media_cues(item,track,start,end,text,translation,speaker,source,uncertain) values(?,?,?,?,?,?,?,?,?)");
+      for (const cue of cues) insert.run(id, track, cue.start, cue.end, cue.text, null, null, cue.source, 0);
+    });
+    res.json({ count: cues.length });
+  });
+  app.post(["/api/media/analyze", "/api/media/prepare"], async (req, res) => {
+    const preparing = req.path.endsWith("/prepare");
+    const { id, start, end, confirmExternal } = z.strictObject({ id: z.uuid(), start: z.number(), end: z.number(), confirmExternal: z.literal(true) }).parse(req.body);
+    const item = get(id);
+    if (item.mode !== "youtube" || !gemini) throw new ApiError(409, "GEMINI_SOURCE_UNAVAILABLE");
+    if (!preparing && !rangesFor(id, 0).some((range) => range.start <= start + 0.5 && range.end >= end - 0.5)) throw new ApiError(409, "UNWATCHED_INTERVAL");
+    if (preparing && !(item.kind === "music" ? gemini.config.enabled.lyrics : gemini.config.enabled.transcript)) throw new ApiError(409, "GEMINI_LAYER_DISABLED");
+    const result = await gemini.analyzeYouTube(item.url, start, end, confirmExternal, item.kind as "video" | "music", preparing);
+    const parsed = z.object({ cues: z.array(z.object({ start: z.number(), end: z.number(), text: z.string().min(1).max(1000), uncertain: z.boolean().optional() })).max(500), summary: z.string().max(4000) }).parse(JSON.parse(result.text.replace(/^```(?:json)?\s*|\s*```$/g, "")));
+    const cues = parsed.cues.filter((cue) => cue.start >= start && cue.end <= end && cue.end > cue.start);
+    if (preparing) db.prepare("insert or replace into media_analysis(item,start,end,summary,source,uncertain,created) values(?,?,?,?,?,?,?)").run(id, start, end, "", "gemini-transcript", 1, Date.now());
+    else if ((item.kind === "music" ? gemini.config.enabled.audio : gemini.config.enabled.plot) && parsed.summary.trim()) db.prepare("insert or replace into media_analysis(item,start,end,summary,source,uncertain,created) values(?,?,?,?,?,?,?)").run(id, start, end, parsed.summary, "gemini", 1, Date.now());
+    const saveCues = item.kind === "music" ? gemini.config.enabled.lyrics : gemini.config.enabled.transcript;
+    if (saveCues) e.atomic(() => {
+      const insert = db.prepare("insert or ignore into media_cues(item,track,start,end,text,translation,speaker,source,uncertain) values(?,?,?,?,?,?,?,?,?)");
+      for (const cue of cues) insert.run(id, 0, cue.start, cue.end, cue.text, null, null, "gemini", 1);
+    });
+    // AI output remains attributed to Gemini and is gated by watched intervals before reaching Hinata.
+    db.prepare("insert into media_diagnostics(item,context,lastAnalysis,reason) values(?,?,?,?) on conflict(item) do update set context=excluded.context,lastAnalysis=excluded.lastAnalysis,reason=excluded.reason").run(id, JSON.stringify({ analysis: parsed.summary, clip: { start, end }, model: result.model, estimatedHKD: result.estimatedHKD }), Date.now(), "AI generated; not independently verified");
+    res.json({ summary: parsed.summary, source: "gemini", transcriptCount: saveCues ? cues.length : 0, ...result, text: undefined });
+  });
   app.post("/api/media/resolve", (req, res) =>
     res.json(resolveMedia(schema["media/resolve"].parse(req.body).url)),
   );
@@ -125,7 +168,7 @@ export function installPlayback(
     res.json({});
   });
   app.post("/api/media/progress", (req, res) => {
-    const { id, session, seconds, track } = schema["media/progress"].parse(
+    const { id, session, seconds, track, watched } = schema["media/progress"].parse(
       req.body,
     );
     const item = get(id);
@@ -169,6 +212,10 @@ export function installPlayback(
       db.prepare(
         "update media_items set seconds=?,track=?,played=? where id=?",
       ).run(seconds, track, Date.now(), id);
+      if (watched?.length) {
+        const put = db.prepare("insert or ignore into media_watched(item,track,start,end) values(?,?,?,?)");
+        for (const range of watched) if (range.end > range.start && range.end - range.start <= 604800) put.run(id, track, range.start, range.end);
+      }
     });
     res.json({});
   });
@@ -313,6 +360,8 @@ export function installPlayback(
     } = schema["media/react"].parse(req.body);
     const item = get(id),
       model = models.parse(e.get("model"));
+    const mediaContext = contextAt(cuesFor(id, track), rangesFor(id, track), seconds);
+    const observedScenes = (db.prepare("select start,end,summary,source from media_analysis where item=? and end<=? and summary<>'' order by end desc limit 8").all(id, seconds) as unknown as {start:number;end:number;summary:string;source:string}[]).filter((scene) => rangesFor(id, track).some((range) => range.start <= scene.start + 0.5 && range.end >= scene.end - 0.5));
     if (automatic && !preview) {
       if (
         seconds < 15 ||
@@ -350,6 +399,8 @@ export function installPlayback(
         )
         .all(id, track, seconds)
         .reverse();
+      const observed = mediaContext.recent.map((cue) => ({ at: cue.start, text: cue.text, source: cue.source, uncertain: cue.uncertain }));
+      db.prepare("insert into media_diagnostics(item,context,lastAnalysis,reason) values(?,?,?,?) on conflict(item) do update set context=excluded.context,reason=excluded.reason").run(id, JSON.stringify({ seconds, current: mediaContext.current, recent: observed, scenes: observedScenes, watched: rangesFor(id, track), model }), null, observed.length || observedScenes.length ? null : "No watched media evidence at current position");
       const result = model.startsWith("mock")
         ? {
             ja: "『" + item.title + "』、ここで少し話そうか。",
@@ -372,6 +423,8 @@ export function installPlayback(
                 朋友留言: text,
                 朋友提供的片段描述: scene,
                 已播放字幕: subtitle,
+                實際看過的最近逐字稿: observed,
+                實際看過的場景摘要: observedScenes,
                 剛才轉寫: speech,
                 剛才交流: history,
                 相關記憶: e.memory

@@ -5,6 +5,8 @@ type YPlayer = {
   getCurrentTime(): number;
   getPlaylistIndex(): number;
   getPlayerState(): number;
+  getDuration?(): number;
+  seekTo(seconds: number, allowSeekAhead?: boolean): void;
   cuePlaylist(o: object): void;
   cueVideoById(o: object): void;
 };
@@ -42,17 +44,22 @@ export function SharedPlayer({
   onTick,
   videoRef,
   subtitle,
+  seekTo,
+  onDuration,
 }: {
   item: Item;
   onTick: (p: Position, flush: boolean, playing: boolean) => void;
   videoRef: React.RefObject<HTMLVideoElement | null>;
   subtitle: string;
+  seekTo?: number | null;
+  onDuration?: (duration: number) => void;
 }) {
   const host = useRef<HTMLDivElement>(null),
     [failure, fail] = useState<number | "network" | null>(null),
     [manual, setManual] = useState(String(Math.floor(item.seconds)));
   const didPlay = useRef(false);
   const tick = useRef(onTick);
+  const playerRef = useRef<YPlayer | undefined>(undefined);
   tick.current = onTick;
   useEffect(() => {
     if (item.mode !== "youtube") {
@@ -70,8 +77,14 @@ export function SharedPlayer({
     let closed = false,
       player: YPlayer | undefined,
       interval: ReturnType<typeof setInterval> | undefined,
-      started = false;
+      started = false,
+      knownDuration = 0;
     const sample = (flush = false) => {
+      const duration = player?.getDuration?.() || 0;
+      if (duration > 0 && Math.abs(duration - knownDuration) > 1) {
+        knownDuration = duration;
+        onDuration?.(duration);
+      }
       if (started && player?.getCurrentTime) {
         tick.current(
           {
@@ -115,6 +128,7 @@ export function SharedPlayer({
             onError: ({ data }: { data: number }) => fail(data),
           },
         });
+        playerRef.current = player;
         interval = setInterval(() => sample(), 1000);
       })
       .catch(() => {
@@ -128,8 +142,14 @@ export function SharedPlayer({
       window.removeEventListener("pagehide", leave);
       clearInterval(interval);
       player?.destroy();
+      playerRef.current = undefined;
     };
   }, [item.id]);
+  useEffect(() => {
+    if (seekTo === null || seekTo === undefined) return;
+    if (item.mode === "youtube") playerRef.current?.seekTo(seekTo, true);
+    else if (videoRef.current) videoRef.current.currentTime = seekTo;
+  }, [seekTo]);
   const manualMode = failure !== null || item.mode === "external";
   return (
     <section className="sharedPlayer">
@@ -144,6 +164,7 @@ export function SharedPlayer({
           onError={() => fail("network")}
           onLoadedMetadata={(e) => {
             e.currentTarget.currentTime = item.seconds;
+            onDuration?.(e.currentTarget.duration);
           }}
           onPlaying={() => {
             didPlay.current = true;

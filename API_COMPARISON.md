@@ -1,5 +1,14 @@
 # 外部服務查證
 
+## Gemini 媒體感知補核（2026-12-15，香港）
+
+- [Gemini 3.8 Flash 模型卡](https://aistudio.google.com/docs/models/gemini-3.8-flash) 列出正式模型代號 `gemini-3.8-flash`、文字／圖片／影片／音訊輸入、文字輸出、1,048,576 輸入 Token、65,536 輸出 Token、結構化輸出和工具呼叫。`gemini-3.6-flash` 亦在[官方價格表](https://aistudio.google.com/docs/pricing#gemini-3.6-flash)。本專案只接入 Gemini Developer API 的媒體理解，沒有切換日常聊天模型。
+- [Developer API 影片理解文件](https://aistudio.google.com/docs/video-understanding) 支援公開 YouTube URL（預覽能力）及影片時間片段處理。影片輸入可指定 `start_offset`、`end_offset` 和處理層。私人影片、未列出影片、受地區或權限限制的影片不保證可用。YouTube IFrame 播放器不直接提供字幕文字；[YouTube captions.download](https://developers.google.com/youtube/data/reference/rest/v3/captions/download) 需要影片編輯權限，不能拿來讀取任意影片字幕。
+- [Interactions API](https://aistudio.google.com/docs/interactions-overview) 的 REST 端點為 `https://generativelanguage.googleapis.com/v1beta/interactions`。本專案送 `store:false`，避免把互動留在服務端作延續。Google 影片／音訊分析結果仍屬模型生成，逐字稿標成 AI 生成和待核對，不能當成官方字幕。
+- [標準價格](https://aistudio.google.com/docs/pricing#gemini-3.8-flash)：3.8 Flash 和 3.6 Flash 在 2026-12-31 前為每百萬輸入 Token USD 0.75、輸出含思考 Token USD 3.75；2027-01-01 起為 USD 1.50／7.50。免費層列作免費，但實際帳戶資格、配額、地區、帳單及可能的其他收費未經個人金鑰測試。程式以 USD 兌 HKD 8 作**估算**，不是即時匯率或實際帳單；影片預留按較高 Token 量估，可能仍有偏差。快取定價詳見官方表，程式未使用顯式快取。
+- [Vertex AI 影片理解](https://docs.cloud.google.com/gemini/platform/models/capabilities/video-understanding) 亦列公開 YouTube URL 或帳戶擁有的影片；它需要 Google Cloud 專案、權限、地區及 Vertex 認證。本次**沒有接入 Vertex AI**。香港帳戶的實際可用性未經登入或付款驗證。
+- 手機 GitHub Pages 使用本人在瀏覽器輸入的金鑰直接調 Gemini；本機伺服器則把金鑰留在私人環境檔。兩者皆預設關閉 Gemini 功能。2026-12-15 以本人已設定的本機金鑰作文字連線測試，`gemini-3.8-flash` 回 `OK`，輸入 6／輸出 1 Token，程式估算 HK$0.0001。[思考 Token 文件](https://aistudio.google.com/docs/thinking#token-limits) 指明 `max_output_tokens` 包括思考，因此測試已改為低思考量及 512 Token 上限。另以[Google 官方示範 YouTube 影片](https://aistudio.google.com/docs/video-understanding#youtube)實測頭 5 秒：適配器得到 1 個時間標記句子及片段摘要，輸入 412／輸出 98 Token，程式估算 HK$0.0055。曾有一次暫時失敗；應用程式完整播放器流程、字幕準確度及手機端真實請求仍待驗證。以 GitHub Pages Origin 的 OPTIONS 預檢確認 Gemini 端點允許 `POST`、`content-type`、`x-goog-api-key`，但這不能取代實際手機測試。
+
 查證日 2026-12-13（香港）。僅查官方文件，未建立帳戶、傳送聊天、取得金鑰或呼叫付費端點。價格為美元／百萬 Token 的牌價，未計個人優惠、匯率、稅費或額外工具。啟用前需重新查價及確認合約。
 
 |模型與範圍|一般輸入|快取命中|輸出|上下文|
@@ -38,7 +47,7 @@ YouTube Music 支援分享歌曲及歌單網址。此版本接受分享連結，
 
 Google 另提供 YouTube Data API 的搜尋端點，需配置 Google API 專案及配額。此版本直接使用既有 Apple Music 日本區目錄搜尋服務，另提供 YouTube Music 官方搜尋頁。伺服器可選設定 YOUTUBE_DATA_API_KEY 後改用 search.list 搜尋可嵌入音樂影片。預設使用 Apple 目錄，測試未消耗 Google 專案配額。[search.list](https://developers.google.com/youtube/data/reference/rest/v3/search/list)
 
-2026-12-14 補核：[YouTube IFrame Player API](https://developers.google.com/youtube/iframe_api_reference) 提供播放狀態、時間及字幕顯示選項，沒有向外頁提供目前對白文字的接口。[captions.download](https://developers.google.com/youtube/data/reference/rest/v3/captions/download) 要求有編輯該影片字幕的權限及 OAuth；一般觀看者不能據此讀取任意影片字幕。因此外部 YouTube 觀影只會用標題、進度和用戶明確提供的片段描述，不會假裝讀到聲音或對白。
+2026-12-14 補核：[YouTube IFrame Player API](https://developers.google.com/youtube/iframe_api_reference) 提供播放狀態、時間及字幕顯示選項，沒有向外頁提供目前對白文字的接口。[captions.download](https://developers.google.com/youtube/data/reference/rest/v3/captions/download) 要求有編輯該影片字幕的權限及 OAuth；一般觀看者不能據此讀取任意影片字幕。未匯入字幕或啟用 Gemini 感知時，外部 YouTube 觀影只會用標題、進度和用戶明確提供的片段描述。
 
 ## 2026-12-14 Fish 瀏覽器語音核對
 

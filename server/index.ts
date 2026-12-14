@@ -1,4 +1,5 @@
 import { installPlayback } from "./playback.ts";
+import { GeminiMedia } from "./gemini.ts";
 import { Social } from "./social.ts";
 import { OnlineSearch } from "./search.ts";
 import { transcribe, localSpeech, fishSpeech, modelPath } from "./media.ts";
@@ -36,6 +37,7 @@ const engine = new CharacterEngine(dir + "/world.sqlite"),
 app.set("trust proxy", 1);
 const secrets = new Credentials(dir);
 const gateway = new Gateway(engine, secrets.load());
+const gemini = new GeminiMedia(gateway);
 function providerInfo() {
   return {
     ...gateway.info(),
@@ -44,6 +46,7 @@ function providerInfo() {
       deepseek: secrets.status("deepseek"),
       qwen: secrets.status("qwen"),
       fish: secrets.status("fish"),
+      gemini: secrets.status("gemini"),
     },
     blocked: !!process.env.ALLOW_PAID_AI && process.env.ALLOW_PAID_AI !== "yes",
   };
@@ -122,7 +125,12 @@ app.use("/api", (req, res, next) => {
   }
   next();
 });
-installPlayback(app, engine, gateway, dir);
+installPlayback(app, engine, gateway, dir, undefined, gemini);
+app.get("/api/gemini/settings", (_, res) => res.json({ ...gemini.settings(), credential: secrets.status("gemini") }));
+app.post("/api/gemini/settings", (req, res) => res.json({ ...gemini.update(req.body), credential: secrets.status("gemini") }));
+app.post("/api/gemini/test", async (req, res) =>
+  res.json(await gemini.test(z.object({ confirmExternal: z.literal(true) }).parse(req.body).confirmExternal)),
+);
 const online = new OnlineSearch();
 app.post("/api/search", async (req, res) => {
   const input = services.search.parse(req.body);
@@ -318,6 +326,9 @@ app.get("/api/export", (_, res) =>
           "media_items",
           "media_history",
           "media_notes",
+          "media_cues",
+          "media_watched",
+          "media_diagnostics",
         ].map((k) => [k, db.prepare("select * from " + k).all()]),
       ),
     ),

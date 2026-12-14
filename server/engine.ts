@@ -417,6 +417,14 @@ export class CharacterEngine {
           ),
         ),
       );
+    if (this.db.prepare("pragma user_version").get()?.user_version === 9)
+      this.atomic(() =>
+        this.db.exec(readFileSync(new URL("../migrations/010.sql", import.meta.url), "utf8")),
+      );
+    if (this.db.prepare("pragma user_version").get()?.user_version === 10)
+      this.atomic(() =>
+        this.db.exec(readFileSync(new URL("../migrations/011.sql", import.meta.url), "utf8")),
+      );
   }
   atomic<T>(fn: () => T) {
     this.db.exec("begin immediate");

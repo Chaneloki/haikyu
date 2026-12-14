@@ -3,6 +3,8 @@ import { Bookmark, Film, Music2, Upload } from "lucide-react";
 import { SharedPlayer, type Position } from "./shared-player";
 import type { Item, Kind, Library } from "../shared/playback";
 import { Listen, type Result } from "./media";
+import { addWatched, nextAnalysisClip, parseTimedText, type Cue, type Interval } from "../shared/media-context";
+import { defaultGeminiConfig, type GeminiConfig } from "../shared/gemini";
 import "./companion.css";
 const root = "/api/v1/media/";
 async function request<T>(path: string, body?: object): Promise<T> {
@@ -27,6 +29,15 @@ const errors: Record<string, string> = {
   NO_RESULTS: "今次未搵到新歌。",
   VISION_MODEL: "畫面分析需要後台已連接嘅 Qwen 視覺模型。",
   BUDGET_LIMIT: "已到今期模型預算上限。",
+  GEMINI_DISABLED: "請先到後台「服務與用量」連接 Gemini，並開啟此媒體類型嘅感知功能。",
+  GEMINI_LAYER_DISABLED: "請在後台另外開啟逐字稿、歌詞、畫面或音訊其中一項。",
+  UNWATCHED_INTERVAL: "呢段未完整播放，請先播完再分析。",
+  GEMINI_SOURCE_UNAVAILABLE: "此來源不能交予 Gemini 分析；可以匯入字幕或在原站觀看。",
+  GEMINI_INVALID_REQUEST: "Gemini 未能接受呢段影片或時間範圍，請改用字幕匯入或較短片段。",
+  GEMINI_ACCESS_DENIED: "Gemini 帳戶未獲准分析呢個影片來源。",
+  GEMINI_VIDEO_UNAVAILABLE: "Gemini 無法取得呢部影片，可能係權限或地區限制。",
+  GEMINI_TEMPORARY: "Gemini 影片服務暫時失敗；已保留播放資料，稍後可再試。",
+  GEMINI_OUTPUT_LIMIT: "Gemini 回應喺思考期間用盡輸出上限，可改較高分析模式後再試。",
   INVALID_INPUT: "請檢查連結或輸入內容。",
   LOCAL_AUDIO_FAILED: "讀唔到呢段音訊，可以關閉語音轉寫再試。",
   BUSY: "翔陽仲喺度回應，請稍等。",
@@ -161,7 +172,6 @@ export function Companion({
           </button>
         </form>
         {kind === "video" ? (
-          browserLocal ? <p>本地影片上傳仍在搬移中；目前可加入影片網址或使用 YouTube 官方播放器。</p> :
           <label className="fileButton">
             <Upload />
             上傳影片{" "}
@@ -175,6 +185,17 @@ export function Companion({
                 e.target.value = "";
                 if (file)
                   perform(async () => {
+                    if (browserLocal) {
+                      if (file.size > 10 * 1024 ** 2) throw Error("瀏覽器本地影片上限 10 MB；較大影片請在原站觀看或使用本機伺服器。" );
+                      const data = await new Promise<string>((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onload = () => resolve(String(reader.result));
+                        reader.onerror = () => reject(reader.error);
+                        reader.readAsDataURL(file);
+                      });
+                      await added(await request<Item>("upload", { title: file.name, data, mime: file.type }));
+                      return;
+                    }
                     if (file.size > 2 * 1024 ** 3) throw Error("檔案超過 2 GB");
                     const res = await fetch(
                       root + "upload?title=" + encodeURIComponent(file.name),
@@ -290,6 +311,7 @@ export function Companion({
           <Session
             key={item.id}
             {...{ item, model, translate, speech }}
+            browserLocal={browserLocal}
             notes={library.notes.filter((n) => n.item === item.id)}
             reload={async () => {
               await load();
@@ -362,6 +384,7 @@ export function Companion({
 }
 
 function Session({
+  browserLocal,
   speech,
   item,
   notes,
@@ -370,6 +393,7 @@ function Session({
   reload,
   onError,
 }: {
+  browserLocal?: boolean;
   speech: Voice;
   item: Item;
   notes: Library["notes"];
@@ -385,7 +409,19 @@ function Session({
     saved = useRef(""),
     lastRemark = useRef(Date.now()),
     serial = useRef(Promise.resolve()),
-    previous = useRef<Uint8ClampedArray | null>(null);
+    previous = useRef<Uint8ClampedArray | null>(null),
+    ranges = useRef<Interval[]>([]),
+    previousTick = useRef<{ seconds: number; track: number; playing: boolean } | null>(null),
+    transcriptList = useRef<HTMLDivElement>(null),
+    analysisEnd = useRef(-1),
+    analysisBusy = useRef(false),
+    analysisJob = useRef<Promise<void>>(Promise.resolve()),
+    lastAnalysisTry = useRef(0),
+    geminiConfig = useRef<GeminiConfig>(defaultGeminiConfig()),
+    cueList = useRef<Cue[]>([]),
+    prepared = useRef<Interval[]>([]),
+    preparing = useRef(false),
+    preparationFailed = useRef(false);
   const [text, setText] = useState(""),
     [scene, setScene] = useState(""),
     [autoStatus, setAutoStatus] = useState(""),
@@ -395,11 +431,26 @@ function Session({
     [freq, frequency] = useState(0),
     [busy, working] = useState(false),
     [position, show] = useState(pos.current.seconds),
+    [cues, setCues] = useState<Cue[]>([]),
+    [seekTo, setSeekTo] = useState<number | null>(null),
+    [searchCues, setSearchCues] = useState(""),
+    [transcriptOpen, setTranscriptOpen] = useState(true),
+    [contextReady, setContextReady] = useState(false),
+    [settingsReady, setSettingsReady] = useState(false),
+    [duration, setDuration] = useState(0),
+    [preparedUntil, setPreparedUntil] = useState(0),
+    [retrySeed, retryPreparation] = useState(0),
+    [transcriptStatus, setTranscriptStatus] = useState(""),
+    [geminiMode, setGeminiMode] = useState<"economy" | "smart" | "deep">("economy"),
     [sampleSubs, setSampleSubs] = useState(false),
     lock = useRef(false),
     alive = useRef(true);
   useEffect(() => {
     alive.current = true;
+    void request<{ cues: Cue[]; watched: Interval[]; analysis: (Interval & { source: string })[]; diagnostic?: { context?: string | { clip?: Interval } } | null }>("context/" + item.id).then((data) => {
+      if (alive.current) { setCues(data.cues); cueList.current = data.cues; ranges.current = data.watched; analysisEnd.current = analysisCursor(data); prepared.current = data.analysis.filter((part) => part.source === "gemini-transcript"); setPreparedUntil(prepared.current.reduce((end, part) => part.start <= end + 0.5 ? Math.max(end, part.end) : end, 0)); setContextReady(true); }
+    }).catch(() => { setTranscriptStatus("未能載入逐字稿"); setContextReady(true); });
+    void fetch("/api/v1/gemini/settings").then((response) => response.ok ? response.json() : null).then((data) => { if (data?.config) { geminiConfig.current = data.config; setGeminiMode(data.config.mode); } }).catch(() => {}).finally(() => setSettingsReady(true));
     return () => {
       alive.current = false;
     };
@@ -411,6 +462,87 @@ function Session({
     [sub],
   );
   const lastCue = useRef({ text: "", seconds: -100 });
+  function analysisCursor(data: { analysis: (Interval & { source: string })[] }) {
+    return Math.max(-1, ...data.analysis.filter((part) => part.source === "gemini").map((part) => part.end));
+  }
+  async function loadContext() {
+    const data = await request<{ cues: Cue[]; watched: Interval[]; analysis: (Interval & { source: string })[]; diagnostic?: { context?: string | { clip?: Interval } } | null }>("context/" + item.id);
+    if (alive.current) { setCues(data.cues); cueList.current = data.cues; ranges.current = data.watched; analysisEnd.current = Math.max(analysisEnd.current, analysisCursor(data)); prepared.current = data.analysis.filter((part) => part.source === "gemini-transcript"); }
+  }
+  useEffect(() => {
+    const config = geminiConfig.current;
+    const feature = item.kind === "music" ? config.enabled.lyrics : config.enabled.transcript;
+    if (!contextReady || !settingsReady || item.mode !== "youtube" || !feature || !config.enabled[item.kind === "music" ? "music" : "youtube"] || preparing.current || preparationFailed.current) return;
+    // Imported captions already provide a transcript and avoid an unnecessary model call.
+    if (cueList.current.some((cue) => cue.source === "imported")) return;
+    const limit = duration > 0 ? Math.min(Math.floor(duration), 900) : 8;
+    if (preparedUntil >= limit || limit < 3) {
+      if (duration > 0 && preparedUntil >= limit && preparedUntil > 0) setTranscriptStatus(`${duration > 900 ? "已完成首 15 分鐘" : "逐字稿已完成"}至 ${clock(preparedUntil)}；AI 內容請核對。`);
+      return;
+    }
+    const start = preparedUntil;
+    const end = Math.min(start === 0 ? 8 : start + { economy: 45, smart: 90, deep: 120 }[config.mode], limit);
+    if (end - start < 3) return;
+    preparing.current = true;
+    setTranscriptStatus(`正在生成逐字稿 ${clock(start)}–${clock(end)}…`);
+    void request<{ transcriptCount: number }>("prepare", { id: item.id, start, end, confirmExternal: true }).then(async (result) => {
+      await loadContext();
+      if (!alive.current) return;
+      preparing.current = false;
+      setPreparedUntil(end);
+      setTranscriptStatus(duration > 0 && end >= limit
+        ? `${duration > 900 ? "已完成首 15 分鐘" : "逐字稿已完成"}至 ${clock(end)}；AI 內容請核對。`
+        : `已生成至 ${clock(end)}（新增 ${result.transcriptCount} 句）；正在準備下一段。`);
+    }).catch((failure) => {
+      preparationFailed.current = true;
+      if (alive.current) setTranscriptStatus("逐字稿未能自動完成：" + (errors[(failure as Error).message] || (failure as Error).message));
+    }).finally(() => { preparing.current = false; });
+  }, [contextReady, settingsReady, duration, preparedUntil, retrySeed, item.id]);
+  async function performTranscript(file: File) {
+    if (file.size > 1_000_000) return setTranscriptStatus("字幕檔超過 1 MB。");
+    working(true); setTranscriptStatus("匯入字幕中…");
+    try {
+      const contents = await file.text();
+      const result = await request<{ count: number }>("transcript", { id: item.id, track: pos.current.track, text: contents });
+      await loadContext(); setTranscriptStatus(`已匯入 ${result.count} 句；翔陽只會讀到實際播放過的部分。`);
+      if (item.mode === "upload" || item.mode === "direct") {
+        const format = (seconds: number) => new Date(seconds * 1000).toISOString().slice(11, 23);
+        const vtt = "WEBVTT\n\n" + parseTimedText(contents).map((cue) => `${format(cue.start)} --> ${format(cue.end)}\n${cue.text}\n`).join("\n");
+        setSub(URL.createObjectURL(new Blob([vtt], { type: "text/vtt" })));
+      }
+    } catch (e) { setTranscriptStatus("字幕未能匯入：" + (e as Error).message); }
+    finally { working(false); }
+  }
+  function geminiReady() {
+    const config = geminiConfig.current;
+    return item.mode === "youtube" && config.enabled[item.kind === "music" ? "music" : "youtube"] &&
+      (item.kind === "music" ? config.enabled.lyrics || config.enabled.audio : config.enabled.transcript || config.enabled.frames || config.enabled.audio);
+  }
+  async function analyzeCurrent(manual = true, forQuestion = false) {
+    if (analysisBusy.current || !geminiReady()) {
+      if (manual) setTranscriptStatus("先喺後台啟用 Gemini 媒體感知同逐字稿功能。");
+      return;
+    }
+    const seconds = pos.current.seconds;
+    const maxSeconds = { economy: 45, smart: 90, deep: 120 }[geminiMode];
+    const clip = nextAnalysisClip(ranges.current, analysisEnd.current, seconds, forQuestion ? Math.min(20, maxSeconds) : maxSeconds, forQuestion || manual ? 3 : analysisEnd.current < 0 ? 8 : 20);
+    if (!clip) {
+      if (manual) setTranscriptStatus("先播放影片幾秒；未睇過嘅片段唔會交畀日向分析。");
+      return;
+    }
+    if (manual && !confirm(`將公開 YouTube ${item.kind === "music" ? "歌曲" : "影片"}剛播放過的 ${Math.round(clip.end - clip.start)} 秒交予 Gemini 分析，可能產生費用。繼續？`)) return;
+    analysisBusy.current = true; lastAnalysisTry.current = Date.now();
+    if (alive.current) setTranscriptStatus(`Gemini 正分析已播放片段 ${clock(clip.start)}–${clock(clip.end)}…`);
+    try {
+      await serial.current;
+      await request("progress", { id: item.id, session: session.current, ...pos.current, watched: ranges.current.slice(-500) });
+      const result = await request<{ transcriptCount: number; summary: string }>("analyze", { id: item.id, ...clip, confirmExternal: true });
+      analysisEnd.current = Math.max(analysisEnd.current, clip.end);
+      await loadContext();
+      if (alive.current) setTranscriptStatus(`已分析至 ${clock(clip.end)}；新增 ${result.transcriptCount} 句 AI 逐字稿${result.transcriptCount ? "（待核對）" : "，呢段未辨識到對白"}。`);
+    } catch (e) { if (alive.current) setTranscriptStatus("分析未完成：" + (errors[(e as Error).message] || (e as Error).message)); }
+    finally { analysisBusy.current = false; }
+  }
   function frame() {
     const v = video.current;
     if (!vision || !v || !v.videoWidth || v.readyState < 2) return;
@@ -439,6 +571,13 @@ function Session({
     lock.current = true;
     working(true);
     try {
+      await serial.current;
+      await request("progress", { id: item.id, session: session.current, ...pos.current, watched: ranges.current.slice(-500) });
+      if (manual && text.trim() && geminiReady() &&
+        (geminiConfig.current.enabled.frames || geminiConfig.current.enabled.audio || !prepared.current.some((part) => part.start <= pos.current.seconds - 3 && part.end >= pos.current.seconds - 1))) {
+        if (analysisBusy.current) await analysisJob.current;
+        else if (Date.now() - lastAnalysisTry.current > 30_000) await analyzeCurrent(false, true);
+      }
       const cues = video.current?.textTracks[0]?.activeCues;
       const currentCue =
         sampleSubs && cues
@@ -500,6 +639,9 @@ function Session({
     }
   }
   function tick(p: Position, flush: boolean, playing: boolean) {
+    const old = previousTick.current;
+    if (old && old.track === p.track) ranges.current = addWatched(ranges.current, old.seconds, p.seconds, old.playing && playing);
+    previousTick.current = { ...p, playing };
     if (Math.abs(p.seconds - pos.current.seconds) > 2)
       lastCue.current = { text: "", seconds: -100 };
     const cues = sampleSubs && video.current?.textTracks[0]?.activeCues;
@@ -526,6 +668,7 @@ function Session({
             id: item.id,
             session: session.current,
             ...p,
+            watched: ranges.current.slice(-500),
           });
           if (flush && alive.current) await reload();
         })
@@ -536,19 +679,44 @@ function Session({
     }
     if (
       playing &&
+      geminiReady() &&
+      !preparing.current &&
+      !analysisBusy.current &&
+      Date.now() - lastAnalysisTry.current > 30_000 &&
+      !document.hidden &&
+      !((cueList.current.some((cue) => cue.source === "imported" && cue.end >= p.seconds - 15 && cue.start <= p.seconds) || prepared.current.some((part) => part.start <= p.seconds - 15 && part.end >= p.seconds)) && !geminiConfig.current.enabled.frames && !geminiConfig.current.enabled.audio) &&
+      nextAnalysisClip(ranges.current, analysisEnd.current, p.seconds, { economy: 45, smart: 90, deep: 120 }[geminiMode], analysisEnd.current < 0 ? 8 : 20)
+    ) analysisJob.current = analyzeCurrent(false);
+    if (
+      playing &&
       freq &&
       Date.now() - lastRemark.current > freq * 1000 &&
       !document.hidden
     )
       void react(false);
   }
+  useEffect(() => {
+    const list = transcriptList.current;
+    const current = list?.querySelector<HTMLElement>("button.current");
+    if (list && current && !searchCues) list.scrollTop = current.offsetTop - list.offsetTop - list.clientHeight / 3;
+  }, [Math.floor(position), cues, searchCues]);
   return (
     <div className="sessionPanel">
       <h3>{item.title}</h3>
-      <SharedPlayer item={item} onTick={tick} videoRef={video} subtitle={sub} />
+      <SharedPlayer item={item} onTick={tick} videoRef={video} subtitle={sub} seekTo={seekTo} onDuration={setDuration} />
+      <details className="transcriptPanel" open={transcriptOpen} onToggle={(event) => setTranscriptOpen(event.currentTarget.open)}>
+        <summary>逐字稿 {cues.length ? `· ${cues.length} 句` : "· 尚未取得"}</summary>
+        <p>字幕匯入同播放互相獨立。YouTube 嵌入播放器唔提供字幕文字；可匯入你有權使用的 SRT、WebVTT 或 LRC，或按設定用 Gemini 分析公開影片。</p>
+        <label>匯入字幕／歌詞 <input type="file" accept=".srt,.vtt,.lrc,text/plain" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void performTranscript(file); }} /></label>
+        {item.mode === "youtube" && <button disabled={analysisBusy.current} onClick={() => void analyzeCurrent()}>用 Gemini 分析剛播放的片段</button>}
+        {preparationFailed.current && <button onClick={() => { preparationFailed.current = false; retryPreparation((count) => count + 1); }}>重試自動逐字稿</button>}
+        {transcriptStatus && <p role="status">{transcriptStatus}</p>}
+        <input aria-label="搜尋逐字稿" placeholder="搜尋逐字稿" value={searchCues} onChange={(e) => setSearchCues(e.target.value)} />
+        <div className="transcriptLines" ref={transcriptList}>{cues.filter((cue) => !searchCues || cue.text.includes(searchCues)).map((cue, index) => <button key={cue.start + ":" + index} className={cue.start <= position && cue.end >= position ? "current" : ""} onClick={() => { setSeekTo(null); requestAnimationFrame(() => setSeekTo(cue.start)); }}><small>{clock(cue.start)} · {cue.source === "gemini" ? "AI 生成 · 待核對" : "匯入字幕"}</small><span>{cue.text}</span>{translate && cue.translation && <small>{cue.translation}</small>}</button>)}</div>
+      </details>
       <div className="mediaActions">
         <small>進度 {clock(position)}</small>
-        {item.mode === "upload" && (
+        {item.mode === "upload" && !browserLocal && (
           <details>
             <summary>影片感知設定</summary>
             <p>
@@ -593,6 +761,7 @@ function Session({
             </label>
           </details>
         )}
+        {item.mode === "upload" && browserLocal && <p className="perceptionHint">影片只喺目前瀏覽器播放同保存；翔陽目前只知標題、進度同你描述嘅片段，未接入畫面或對白分析。</p>}
         {item.mode !== "external" && (
           <label>
             翔陽發言{" "}
@@ -615,9 +784,9 @@ function Session({
           </label>
         )}
       </div>
-      {item.mode !== "upload" && (
+      {item.mode !== "upload" && !cues.length && (
         <p className="perceptionHint">
-          呢個來源只提供標題同播放進度；翔陽讀唔到影片對白、字幕或聲音。你可以講述而家嘅片段，佢會知道係你提供嘅資料。
+          暫時未有可供翔陽讀取嘅對白。已啟用 Gemini 嘅公開 YouTube 片段會喺播放後分段分析；亦可以匯入字幕，或講述而家嘅片段。
         </p>
       )}
       <label className="sceneHint">

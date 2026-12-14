@@ -23,7 +23,7 @@ export const playbackWrites = {
   }),
   "media/search": z.strictObject({ query: z.string().trim().min(1).max(160) }),
   "media/recommend": z.strictObject({ confirmExternal: z.literal(true) }),
-  "media/progress": z.strictObject({ ...at, session: z.uuid() }),
+  "media/progress": z.strictObject({ ...at, session: z.uuid(), watched: z.array(z.strictObject({ start: z.number().min(0).max(604800), end: z.number().min(0).max(604800) })).max(500).optional() }),
   "media/favorite": z.strictObject({ id, saved: z.boolean() }),
   "media/react": z.strictObject({
     ...at,

@@ -50,6 +50,10 @@ export type Media = {
   actor?: "user" | "hinata";
   played?: number;
   lastReactionAt?: number;
+  cues?: import("../shared/media-context").Cue[];
+  watched?: import("../shared/media-context").Interval[];
+  diagnostic?: { context: unknown; lastAnalysis?: number; reason?: string };
+  analysis?: { start: number; end: number; summary: string; source: string; uncertain: boolean }[];
   notes?: {
     id: string;
     actor: "user" | "hinata";
@@ -84,6 +88,9 @@ export type World = {
   watchHistory?: { id: string; item: string; created: number; seconds: number; track: number }[];
   apiKey: string;
   fishKey?: string;
+  geminiKey?: string;
+  geminiConfig?: import("../shared/gemini").GeminiConfig;
+  geminiUsage?: { id: string; created: number; model: string; purpose: string; hkd: number; inputTokens: number; outputTokens: number; status: string }[];
   fishVoiceId?: string;
   voiceUsage?: { date: string; count: number };
   calls: { date: string; count: number };
@@ -107,6 +114,7 @@ export const fresh = (): World => ({
   watchHistory: [],
   apiKey: "",
   fishKey: "",
+  geminiKey: "",
   fishVoiceId: "",
   voiceUsage: { date: "", count: 0 },
   calls: { date: "", count: 0 },
@@ -181,6 +189,7 @@ export function importWorld(raw: unknown): World {
       ...w,
       apiKey: "",
       fishKey: "",
+      geminiKey: "",
       calls: { date: "", count: 0 },
       voiceUsage: { date: "", count: 0 },
     });

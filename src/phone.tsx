@@ -446,7 +446,9 @@ function App() {
   const active = visible.find((m) => m.id === selected) || visible[0];
   let mode: ReturnType<typeof resolveMedia> | undefined;
   try {
-    if (active) mode = resolveMedia(active.url);
+    if (active) mode = active.url.startsWith("data:video/")
+      ? { mode: "upload", video: "", playlist: "" }
+      : resolveMedia(active.url);
   } catch {}
   const companionPage = ["陪伴", "一起聽歌", "一起睇戲"].includes(page);
   const avatar = world.avatar || "./hinata.jpg";

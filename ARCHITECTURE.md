@@ -1,5 +1,11 @@
 # 架構
 
+## 媒體上下文增量（遷移 010–011）
+
+`media_cues` 保存匯入或 Gemini 生成的帶時間逐字稿；`media_watched` 保存實際播放過的區間；`media_analysis` 保存分段分析，`media_diagnostics` 保存最近提供予角色模型的媒體上下文。播放器每秒用純程式邏輯合併連續觀看範圍；跳播超過三秒、暫停及手動同步不產生已觀看區間。反應前按目前時間和已觀看區間過濾逐字稿與分析，並連同角色人格、關係、相關記憶和最近媒體討論交給現有聊天模型。Gemini 只是證據來源，不是另一個日向人格。網頁版以同樣型別保存在 IndexedDB。
+
+Gemini Developer API 由伺服器的 `GeminiMedia` 或瀏覽器版的直連適配器呼叫。13 項功能設獨立開關；已接入的 YouTube 影片、歌詞、畫面、音訊和摘要能力仍須使用者選擇，按鈕只分析實際已播過的最多 90 秒。其他項目顯示尚未接入。結果標明 AI 生成；原始逐字稿不逐句寫入長期記憶，媒體對話和共同經歷仍通過原有 MemoryService。手機資料只留在該瀏覽器，沒有跨裝置同步。
+
 瀏覽器 React → 同源 Express API → CharacterEngine → MemoryService、Provider 路由及本機 SQLite。Vite 負責建置，Node 原生載入 TypeScript。單機單程序，不需資料庫帳戶。dist 僅包含靜態前端資產。前後台共用唯一主人權限，分別位於 / 和 /admin。無第三方腳本或遙測。
 
 - GET /api/state 讀取單人快照。POST /api/action 使用 Zod 辨識聊天、收藏、草稿、發佈、模型、圖片及記憶操作。/api/login 及 /api/logout 管理有密碼模式的隨機 HttpOnly 工作階段。請求檢查 Host、寫入 Origin、JSON 類型及大小。設定及備份不經靜態檔案目錄。

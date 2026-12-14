@@ -8,7 +8,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { parseEnv } from "node:util";
 import { z } from "zod";
-const provider = z.enum(["deepseek", "qwen", "fish"]);
+const provider = z.enum(["deepseek", "qwen", "fish", "gemini"]);
 const key = z
   .string()
   .trim()
@@ -17,6 +17,7 @@ const key = z
   .regex(/^[A-Za-z0-9._~+\/=-]+$/);
 export const credentials = z.union([
   z.strictObject({ provider: z.literal("deepseek"), key }),
+  z.strictObject({ provider: z.literal("gemini"), key }),
   z.strictObject({
     provider: z.literal("fish"),
     key: key.optional(),
@@ -50,6 +51,8 @@ export class Credentials {
       process.env[
         p === "fish"
           ? "FISH_API_KEY"
+          : p === "gemini"
+            ? "GEMINI_API_KEY"
           : p === "qwen"
             ? "QWEN_API_KEY"
             : "DEEPSEEK_API_KEY"
@@ -71,8 +74,9 @@ export class Credentials {
       if (p === "qwen") {
         env.QWEN_API_KEY = file.QWEN_API_KEY;
         env.QWEN_WORKSPACE_ID = file.QWEN_WORKSPACE_ID;
-      } else env.DEEPSEEK_API_KEY = file.DEEPSEEK_API_KEY;
-      env[p === "qwen" ? "AW_QWEN_LOCAL" : "AW_DEEPSEEK_LOCAL"] = "1";
+      } else if (p === "gemini") env.GEMINI_API_KEY = file.GEMINI_API_KEY;
+      else env.DEEPSEEK_API_KEY = file.DEEPSEEK_API_KEY;
+      if (p !== "gemini") env[p === "qwen" ? "AW_QWEN_LOCAL" : "AW_DEEPSEEK_LOCAL"] = "1";
     }
     return env;
   }
@@ -91,6 +95,8 @@ export class Credentials {
     const text =
       input.provider === "fish"
         ? "FISH_API_KEY=" + secret + "\nFISH_VOICE_ID=" + input.voiceId
+        : input.provider === "gemini"
+          ? "GEMINI_API_KEY=" + input.key
         : input.provider === "qwen"
           ? "QWEN_API_KEY=" +
             input.key +

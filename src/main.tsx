@@ -1,4 +1,5 @@
 import { Companion } from "./companion";
+import { GeminiSettings } from "./gemini-settings";
 import { Moments } from "./moments";
 import {
   DiscoveryPreview,
@@ -115,7 +116,7 @@ export type State = {
   providers: {
     lastDiscovery?: { at: number; code: string; manual: boolean };
     credentials: Record<
-      "deepseek" | "qwen" | "fish",
+      "deepseek" | "qwen" | "fish" | "gemini",
       "empty" | "saved" | "environment"
     >;
     blocked: boolean;
@@ -1820,6 +1821,7 @@ function Admin({
               <Headphones />
               日向聲音 · 連接 Fish Audio 及試聽
             </a>
+            <GeminiSettings browserLocal={browserLocal} />
             <h3>對話服務</h3>
             <p>
               切換後沿用已發佈的人設和私人記憶。本機模式免費，僅模擬文字回覆。

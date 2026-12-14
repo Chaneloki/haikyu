@@ -96,6 +96,16 @@
   margin: 12px 0;
   overflow-wrap: anywhere;
 }
+.transcriptPanel { margin: 14px 0; border-top: 1px solid var(--line); padding-top: 12px; }
+.transcriptPanel > p { color: var(--soft); font-size: .9rem; line-height: 1.5; }
+.transcriptPanel input[aria-label="搜尋逐字稿"] { width: 100%; margin: 10px 0; }
+.transcriptLines { max-height: 300px; overflow: auto; display: grid; gap: 2px; }
+.transcriptLines button { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 100%; padding: 8px; text-align: left; border: 0; border-left: 3px solid transparent; background: transparent; color: var(--ink); line-height: 1.5; }
+.transcriptLines button.current { border-color: var(--accent); background: var(--bg); }
+.transcriptLines button small { color: var(--soft); }
+.geminiSettings { border: 1px solid var(--line); padding: 14px; margin: 16px 0; }
+.geminiSettings .geminiFeature { display: block; margin: 6px 0; }
+.geminiSettings .geminiFeature input { margin-right: 8px; }
 .perceptionHint {
   color: var(--soft);
   font-size: 14px;
