@@ -59,6 +59,7 @@ export type World = {
   profileVersions?: { version: number; body: string; created: number }[];
   model?: "deepseek-flash" | "deepseek-v4-pro";
   redactedSources?: string[];
+  contextCutoff?: number;
   usage?: { id: string; model: string; inputTokens: number; outputTokens: number; created: number }[];
   companionFrequency?: 0 | 90 | 300;
   avatar?: string;
@@ -83,6 +84,7 @@ export const fresh = (): World => ({
   profileVersions: [],
   model: "deepseek-flash",
   redactedSources: [],
+  contextCutoff: 0,
   usage: [],
   companionFrequency: 0,
   messages: [],
@@ -104,6 +106,7 @@ export function normalizeWorld(world: World): World {
     profileVersions: Array.isArray(world.profileVersions) ? world.profileVersions : [],
     model: world.model === "deepseek-v4-pro" ? "deepseek-v4-pro" : "deepseek-flash",
     redactedSources: Array.isArray(world.redactedSources) ? world.redactedSources : [],
+    contextCutoff: Number.isFinite(world.contextCutoff) ? world.contextCutoff : 0,
     usage: Array.isArray(world.usage) ? world.usage : [],
     companionFrequency: world.companionFrequency === 90 || world.companionFrequency === 300 ? world.companionFrequency : 0,
   };

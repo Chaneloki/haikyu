@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import {
   ArrowLeft, BookHeart, CheckCheck, Headphones, Heart, Images,
   Languages, MessageCircle, Mic, Moon, Phone, Plus, Send, Settings2,
-  Sun, UserRound,
+  Sun, Trash2, UserRound,
 } from "lucide-react";
 import {
   fresh,
@@ -251,6 +251,22 @@ function App() {
     if (!text) return;
     setDraft("");
     await sendTurn(text);
+  }
+  function deleteMessage(messageId: string) {
+    if (!confirm("刪除呢則訊息？由佢建立的未鎖定記憶亦會刪除。")) return;
+    void update((w) => {
+      const index = w.messages.findIndex((message) => message.id === messageId);
+      if (index < 0) return w;
+      const redacted = [messageId];
+      for (let i = index + 1; i < w.messages.length; i++) {
+        if (w.messages[i].actor === "user") break;
+        redacted.push(w.messages[i].id);
+      }
+      w.redactedSources = [...new Set([...(w.redactedSources || []), ...redacted])];
+      w.messages.splice(index, 1);
+      w.memories = w.memories.filter((memory) => memory.source !== messageId || memory.locked);
+      return w;
+    });
   }
   function stopRecording() {
     if (recordTimer.current) clearTimeout(recordTimer.current);
@@ -512,7 +528,7 @@ function App() {
                             <button className="listenButton" aria-label="生成語音" disabled={busy} onClick={() => void run(() => speak(m))}>♫ 日向聲音</button>
                           )}
                         </div>
-                        <small className="messageTime">{new Date(m.created).toLocaleTimeString("zh-HK", { hour: "2-digit", minute: "2-digit" })}{m.actor === "user" && <CheckCheck size={14} />}</small>
+                        <small className="messageTime">{new Date(m.created).toLocaleTimeString("zh-HK", { hour: "2-digit", minute: "2-digit" })}{m.actor === "user" && <CheckCheck size={14} />}<button className="messageDelete" title="刪除訊息" aria-label="刪除訊息" onClick={() => deleteMessage(m.id)}><Trash2 size={13} /></button></small>
                       </div>
                     </div>
                   </React.Fragment>

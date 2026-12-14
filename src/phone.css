@@ -132,6 +132,8 @@ button:disabled { opacity: .48; cursor: default; }
 .listenButton { font-size: 12px; color: var(--soft) !important; padding: 4px 0 !important; }
 .messageTime { display: flex; align-items: center; gap: 3px; margin: 3px 2px; color: #263445 !important; text-shadow: 0 0 4px #fff, 0 0 6px #fff; font-size: 11px !important; }
 .messageTime svg { width: 13px; height: 13px; }
+.phone .messageDelete { padding: 2px 4px; color: var(--soft); opacity: .7; }
+.phone .messageDelete svg { width: 13px; height: 13px; }
 .phoneDock { position: relative; padding: 7px 11px 12px; }
 .phone .composer {
   background: var(--paper);

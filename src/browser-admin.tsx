@@ -264,6 +264,30 @@ export function BrowserAdmin({
               }} /></label>
             </div>
             <p>備份不包含 DeepSeek 或 Fish API Key；請妥善保管聊天和記憶資料。</p>
+            <h3>清除紀錄</h3>
+            <p>聊天與記憶可以分開清除。清空記憶會重設模型的近期對話上下文；保留在畫面上的舊訊息亦不會再送入新請求。</p>
+            <div className="adminActions">
+              <button className="danger" onClick={() => {
+                if (!confirm("清空全部聊天訊息？長期記憶會保留。建議先匯出備份。")) return;
+                void save((w) => { w.messages = []; return w; }, "聊天紀錄已清空。");
+              }}>清空聊天</button>
+              <button className="danger" onClick={() => {
+                if (!confirm("清空全部未鎖定記憶？鎖定記憶會保留。建議先匯出備份。")) return;
+                void save((w) => {
+                  w.memories = w.memories.filter((memory) => memory.locked);
+                  w.contextCutoff = Date.now();
+                  return w;
+                }, "未鎖定記憶已清空，舊對話不再用於模型上下文。");
+              }}>清空未鎖定記憶</button>
+              <button className="danger" onClick={() => {
+                if (!confirm("連鎖定記憶都清空？此操作無法在 App 內復原。")) return;
+                void save((w) => {
+                  w.memories = [];
+                  w.contextCutoff = Date.now();
+                  return w;
+                }, "全部記憶已清空，舊對話不再用於模型上下文。");
+              }}>清空全部記憶</button>
+            </div>
           </section>
         )}
         {note && <p className="adminNotice" role="status">{note}</p>}

@@ -27,7 +27,7 @@ export async function answer(
     .slice(0, 8)
     .map((m) => m.content);
   const history = world.messages
-    .filter((m) => !(world.redactedSources || []).includes(m.id))
+    .filter((m) => m.created > (world.contextCutoff || 0) && !(world.redactedSources || []).includes(m.id))
     .slice(-12)
     .map((m) => ({
       role: m.actor === "user" ? "user" : "assistant",
