@@ -40,12 +40,14 @@ const sharedLink =
   )?.[0] || "";
 type Voice = { fish: boolean; preferred: boolean };
 export function Companion({
+  browserLocal,
   speech,
   translate,
   model,
   refresh,
   share: sharePost,
 }: {
+  browserLocal?: boolean;
   speech: Voice;
   share: (s: string) => void;
   translate: boolean;
@@ -159,6 +161,7 @@ export function Companion({
           </button>
         </form>
         {kind === "video" ? (
+          browserLocal ? <p>本地影片上傳仍在搬移中；目前可加入影片網址或使用 YouTube 官方播放器。</p> :
           <label className="fileButton">
             <Upload />
             上傳影片{" "}
@@ -639,7 +642,7 @@ function Session({
           </small>
           <div>{n.content}</div>
           {translate && n.translation && <small>{n.translation}</small>}
-          {n.actor === "hinata" && <Listen id={n.id} {...speech} />}
+          {n.actor === "hinata" && <Listen id={n.id} text={n.content} {...speech} />}
         </div>
       ))}
       <form

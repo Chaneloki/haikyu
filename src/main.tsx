@@ -58,6 +58,7 @@ const discoveryStatus: Record<string, string> = {
 type Profile = Record<string, string>;
 export type Message = {
   article?: string;
+  assetUrl?: string;
   medium?: string;
   japanese?: string;
   translation?: string;
@@ -90,6 +91,9 @@ type Settings = {
   monthlyHKD: number;
 };
 export type State = {
+  browserLocal?: boolean;
+  avatarUrl?: string;
+  backgroundUrl?: string;
   speech: {
     recognition: boolean;
     fish: boolean;
@@ -150,6 +154,11 @@ export type State = {
 type Act = (body: object) => Promise<boolean>;
 const nav = ["聊天", "朋友圈", "陪伴", "共同回憶"],
   icons = [MessageCircle, Images, Headphones, BookHeart];
+const browserLocal = document.documentElement.dataset.runtime === "browser";
+const adminHref = browserLocal ? location.pathname + "#admin" : "/admin";
+const homeHref = browserLocal ? location.pathname : "/";
+const adminSectionHref = (section: string) =>
+  browserLocal ? location.pathname + "#admin/" + encodeURIComponent(section) : "/admin#" + section;
 const date = (t: number) => new Date(t).toLocaleDateString("zh-HK"),
   time = (t: number) =>
     new Date(t).toLocaleTimeString("zh-HK", {
@@ -166,6 +175,7 @@ const empty: Memory = {
 function App() {
   const [mediaDraft, setMediaDraft] = useState("");
   const [preview, setPreview] = useState<Result[]>();
+  const [routeHash, setRouteHash] = useState(location.hash);
   const [s, set] = useState<State>(),
     [login, auth] = useState(false),
     [error, fail] = useState(""),
@@ -180,7 +190,13 @@ function App() {
     [dark, theme] = useState(localStorage.theme === "dark"),
     [img, refresh] = useState(0);
   const serial = useRef(0);
-  const admin = location.pathname === "/admin";
+  const admin = browserLocal ? routeHash.startsWith("#admin") : location.pathname === "/admin";
+  useEffect(() => {
+    if (!browserLocal) return;
+    const changed = () => setRouteHash(location.hash);
+    window.addEventListener("hashchange", changed);
+    return () => window.removeEventListener("hashchange", changed);
+  }, []);
   useEffect(() => {
     if (!admin)
       history.replaceState(
@@ -367,7 +383,7 @@ function App() {
       <span>{dark ? "淺色模式" : "深色模式"}</span>
     </button>
   );
-  const avatar = "/api/v1/image/avatar?v=" + img;
+  const avatar = s.avatarUrl || "/api/v1/image/avatar?v=" + img;
   return (
     <>
       {warn}
@@ -414,7 +430,7 @@ function App() {
             </nav>
             <footer>
               {toggle}
-              <a href="/admin">
+              <a href={adminHref}>
                 <Settings2 />
                 管理後台
               </a>
@@ -448,7 +464,7 @@ function App() {
                 {page === 3 && (
                   <header>
                     <b>{nav[page]}</b>
-                    <a href="/admin" title="管理後台">
+                    <a href={adminHref} title="管理後台">
                       <Settings2 />
                     </a>
                   </header>
@@ -492,6 +508,7 @@ function App() {
                   </div>
                 ) : (
                   <Companion
+                browserLocal={browserLocal}
                     speech={s.speech}
                     share={(draft) => {
                       setMediaDraft(draft);
@@ -515,7 +532,7 @@ function App() {
 function Brand() {
   return (
     <div className="brand">
-      <img src="/mark.svg" />
+      <img src={browserLocal ? "./mark.svg" : "/mark.svg"} />
       ACROSS WORLDS
     </div>
   );
@@ -906,14 +923,16 @@ function Chat({
           <section className="popover">
             {toggle}
             <button
+              disabled={browserLocal}
               onClick={() =>
                 act({ type: "followups", enabled: !s.conversation.followups })
               }
             >
               <MessageCircle />
-              稍後補充 · {s.conversation.followups ? "開" : "關"}
+              稍後補充 · {browserLocal ? "待接入" : s.conversation.followups ? "開" : "關"}
             </button>
             <button
+              disabled={browserLocal}
               onClick={() => {
                 const enabled = !s.conversation.discovery;
                 if (
@@ -931,10 +950,10 @@ function Chat({
               }}
             >
               <Globe />
-              日向主動搵資料 · {s.conversation.discovery ? "開" : "關"}
+              日向主動搵資料 · {browserLocal ? "待接入" : s.conversation.discovery ? "開" : "關"}
             </button>
             <button
-              disabled={discovering || s.conversation.pending}
+              disabled={browserLocal || discovering || s.conversation.pending}
               onClick={async () => {
                 if (
                   !s.model.startsWith("mock-") &&
@@ -960,19 +979,19 @@ function Chat({
               <Trash2 />
               清除紀錄
             </button>
-            <a href="/admin#記憶">
+            <a href={adminSectionHref("記憶")}>
               <Plus />
               補充記憶
             </a>
-            <a href="/admin#聲音">
+            <a href={adminSectionHref("聲音")}>
               <Headphones />
               日向聲音
             </a>
-            <a href="/admin#外觀">
+            <a href={adminSectionHref("外觀")}>
               <Images />
               更換圖片
             </a>
-            <a href="/admin">
+            <a href={adminHref}>
               <Settings2 />
               管理後台
             </a>
@@ -983,7 +1002,7 @@ function Chat({
         className="scene"
         style={{
           backgroundImage:
-            "linear-gradient(var(--shade),var(--shade)),url(/api/v1/image/background)",
+            `linear-gradient(var(--shade),var(--shade)),url(${s.backgroundUrl || "/api/v1/image/background"})`,
         }}
         onClick={() => show("")}
       >
@@ -1064,6 +1083,7 @@ function Chat({
                         id={m.id}
                         fish={s.speech.fish}
                         preferred={s.speech.preferred}
+                        text={m.japanese}
                       />
                     )}
                   </div>
@@ -1259,9 +1279,35 @@ function Admin({
   refresh: React.Dispatch<React.SetStateAction<number>>;
   exit: React.ReactNode;
 }) {
+  const adminTabFromHash = () =>
+    decodeURIComponent(location.hash.slice(browserLocal ? "#admin/".length : 1)) || "人格";
   const [clearing, clear] = useState(false);
   const [config, configure] = useState(s.providers.settings);
   const [probe, checking] = useState("");
+  async function exportBrowser() {
+    const response = await fetch("/api/v1/export");
+    if (!response.ok) return say("未能匯出，請稍後再試。");
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `across-worlds-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  async function importBrowser(file?: File) {
+    if (!file) return;
+    if (file.size > 25_000_000) return say("備份檔超過 25 MB，無法匯入。");
+    if (!confirm("匯入會取代目前瀏覽器資料。請先匯出備份。繼續？")) return;
+    try {
+      const body = JSON.parse(await file.text());
+      const response = await fetch("/api/v1/import", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      });
+      if (!response.ok) throw Error();
+      location.reload();
+    } catch { say("匯入失敗，請檢查備份檔格式。"); }
+  }
   async function check(model: string) {
     const paid = !model.startsWith("mock-");
     if (paid && !confirm("將傳送固定測試文字，可能產生費用。確定測試？"))
@@ -1294,9 +1340,7 @@ function Admin({
     }
   }
   const tabs = ["人格", "記憶", "版本", "外觀", "聲音", "服務與用量"];
-  const [page, go] = useState(
-      decodeURIComponent(location.hash.slice(1)) || tabs[0],
-    ),
+  const [page, go] = useState(adminTabFromHash),
     [p, edit] = useState(s.draft || s.profile),
     [m, change] = useState<Memory | undefined>(() => {
       const id = new URLSearchParams(location.search).get("remember");
@@ -1316,7 +1360,7 @@ function Admin({
     [field, add] = useState("");
   useEffect(() => {
     function onHash() {
-      go(decodeURIComponent(location.hash.slice(1)) || "人格");
+      go(adminTabFromHash());
       say("");
     }
     window.addEventListener("hashchange", onHash);
@@ -1342,7 +1386,7 @@ function Admin({
   return (
     <div className="admin">
       <header>
-        <a href="/">
+        <a href={homeHref}>
           <ArrowLeft /> 聊天
         </a>
         <b>世界管理</b>
@@ -1354,7 +1398,7 @@ function Admin({
             key={t}
             className={page === t ? "active" : ""}
             onClick={() => {
-              history.replaceState(null, "", "#" + encodeURIComponent(t));
+              history.replaceState(null, "", "#" + (browserLocal ? "admin/" : "") + encodeURIComponent(t));
               go(t);
               say("");
             }}
@@ -1667,7 +1711,7 @@ function Admin({
                 伺服器已設定 ALLOW_PAID_AI 禁止外部請求。請先檢查伺服器設定。
               </p>
             )}
-            {(["deepseek", "qwen"] as const).map((provider) => {
+            {(browserLocal ? (["deepseek"] as const) : (["deepseek", "qwen"] as const)).map((provider) => {
               const status = s.providers.credentials[provider];
               const name = provider === "qwen" ? "Qwen（新加坡）" : "DeepSeek";
               return (
@@ -1734,7 +1778,9 @@ function Admin({
                         />
                       </label>
                       <small>
-                        金鑰只儲存在本機伺服器的私人環境檔，沒有加密，不會包含在資料庫匯出。共用電腦請先設定登入密碼。
+                        {browserLocal
+                          ? "金鑰保存在目前瀏覽器，並由瀏覽器直接發送到供應商；不會包含在資料匯出。共用裝置不宜輸入金鑰。"
+                          : "金鑰只儲存在本機伺服器的私人環境檔，沒有加密，不會包含在資料庫匯出。共用電腦請先設定登入密碼。"}
                       </small>
                       <div className="row">
                         <button className="primary" type="submit">
@@ -1770,7 +1816,7 @@ function Admin({
                 </details>
               );
             })}
-            <a href="#聲音">
+            <a href={browserLocal ? "#admin/聲音" : "#聲音"}>
               <Headphones />
               日向聲音 · 連接 Fish Audio 及試聽
             </a>
@@ -1835,7 +1881,7 @@ function Admin({
             {probe && <p role="status">{probe}</p>}
             <details>
               <summary>外部服務參數及預算</summary>
-              {(Object.keys(config) as (keyof Settings)[]).map((k) => (
+              {(browserLocal ? (["temperature", "maxTokens", "contextBytes"] as (keyof Settings)[]) : (Object.keys(config) as (keyof Settings)[])).map((k) => (
                 <label key={k}>
                   {
                     {
@@ -1863,31 +1909,30 @@ function Admin({
                 儲存服務設定
               </button>
             </details>
-            <p>
+            {browserLocal ? <p>瀏覽器版本每日最多 20 次 DeepSeek 對話請求；目前未能準確估算港幣費用或執行金額上限。Fish Audio 另計，請自行留意供應商帳單。</p> : <p>
               估算及預留（HK$） · 今日 {s.providers.spent.day.toFixed(4)} ／
               本月 {s.providers.spent.month.toFixed(4)} ／ 累計{" "}
               {s.providers.spent.total.toFixed(4)}（上限 100）
-            </p>
+            </p>}
             <details>
               <summary>外部請求紀錄（重新整理更新）</summary>
               {s.providers.calls.map((c) => (
                 <p key={c.id}>
-                  {c.model} · {c.purpose} · {c.status} · HK$ {c.hkd} · Token{" "}
+                  {c.model} · {c.purpose} · {c.status} {browserLocal ? "" : `· HK$ ${c.hkd}`} · Token{" "}
                   {c.inputTokens ?? "—"} / {c.outputTokens ?? "—"}
                 </p>
               ))}
             </details>
-            <a
-              href="/api/v1/openapi.json"
-              download="across-worlds.openapi.json"
-            >
-              下載 OpenAPI 規格
-            </a>
-            <a href="/api/v1/export" download>
-              匯出全部資料（含私人訊息及設定）
-            </a>
+            {!browserLocal && <a href="/api/v1/openapi.json" download="across-worlds.openapi.json">下載 OpenAPI 規格</a>}
+            {browserLocal ? (
+              <div>
+                <p>資料存於目前瀏覽器。請定期匯出備份；備份不包含 API 金鑰。</p>
+                <button onClick={() => void exportBrowser()}>匯出全部資料</button>
+                <label>匯入備份 <input type="file" accept="application/json,.json" onChange={(e) => void importBrowser(e.target.files?.[0])} /></label>
+              </div>
+            ) : <a href="/api/v1/export" download>匯出全部資料（含私人訊息及設定）</a>}
             <p>
-              {s.secured
+              {browserLocal ? "目前資料與金鑰只由此瀏覽器儲存；使用共用裝置前請留意瀏覽器存取權限。" : s.secured
                 ? "已啟用密碼"
                 : "本機自動登入，共用電腦請設定 APP_PASSWORD。"}
             </p>

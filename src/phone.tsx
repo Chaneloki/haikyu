@@ -191,7 +191,7 @@ function App() {
     end.current?.scrollIntoView();
     await run(async () => {
       let result;
-      if (before.apiKey) result = await answer(before, medium === "call" ? "call" : "chat", text);
+      if (before.apiKey && !before.model?.startsWith("mock")) result = await answer(before, medium === "call" ? "call" : "chat", text);
       else
         result = {
           ja: "うん、聞いてるよ。続き、話して？",
@@ -314,6 +314,7 @@ function App() {
     recordTimer.current = setTimeout(stopRecording, forCall ? 24000 : 60000);
   }
   async function hinataPost() {
+    if (ref.current?.model?.startsWith("mock")) return setError("請先選用已連接的聊天模型。");
     await run(async () => {
       const r = await answer(
         ref.current!,
@@ -378,7 +379,7 @@ function App() {
   async function mediaResponse(mediaId: string, scene = "", automatic = false) {
     const snapshot = ref.current;
     const item = snapshot?.media.find((m) => m.id === mediaId);
-    if (!snapshot?.apiKey || !item || mediaBusyRef.current) return;
+    if (!snapshot?.apiKey || snapshot.model?.startsWith("mock") || !item || mediaBusyRef.current) return;
     const mediaItem = item;
     mediaBusyRef.current = true;
     playbackRef.current.lastRemarkAt = Date.now();
@@ -429,7 +430,7 @@ function App() {
     const timer = setInterval(() => {
       const frequency = ref.current?.companionFrequency || 0;
       const state = playbackRef.current;
-      if (!frequency || !ref.current?.apiKey || !state.playing || !state.id || !state.startedAt || mediaBusyRef.current) return;
+      if (!frequency || !ref.current?.apiKey || ref.current.model?.startsWith("mock") || !state.playing || !state.id || !state.startedAt || mediaBusyRef.current) return;
       if (Date.now() - state.startedAt < frequency * 1000 || Date.now() - state.lastRemarkAt < frequency * 1000) return;
       void mediaResponse(state.id, "", true);
     }, 5000);

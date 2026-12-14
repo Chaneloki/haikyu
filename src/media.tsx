@@ -67,10 +67,12 @@ export function Listen({
   id,
   fish,
   preferred,
+  text,
 }: {
   id: string;
   fish: boolean;
   preferred: boolean;
+  text?: string;
 }) {
   const [player] = useState(() => new Audio());
   const request = useRef<AbortController | null>(null);
@@ -82,10 +84,22 @@ export function Listen({
       a.pause();
       URL.revokeObjectURL(a.src);
       a.removeAttribute("src");
+      if (document.documentElement.dataset.runtime === "browser") speechSynthesis.cancel();
     },
     [],
   );
   async function play(external: boolean) {
+    if (document.documentElement.dataset.runtime === "browser" && !external) {
+      if (!text || !("speechSynthesis" in window)) return set("未能播放");
+      speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = "ja-JP";
+      utterance.onend = () => set("");
+      utterance.onerror = () => set("未能播放");
+      speechSynthesis.speak(utterance);
+      set("播放中");
+      return;
+    }
     if (
       external &&
       !confirm(
@@ -118,6 +132,7 @@ export function Listen({
           title="停止播放"
           onClick={() => {
             player.pause();
+            if (document.documentElement.dataset.runtime === "browser") speechSynthesis.cancel();
             set("");
           }}
         >
@@ -192,7 +207,7 @@ export function Links({ text }: { text: string }) {
   );
 }
 export function FileView({ m }: { m: Message }) {
-  const src = api + "attachments/" + m.id;
+  const src = m.assetUrl || api + "attachments/" + m.id;
   if (m.actor === "hinata" && m.article) {
     const row: Result = JSON.parse(m.article);
     return (
@@ -604,7 +619,7 @@ function Voice({
       const context = new AudioContext({ sampleRate: 16000 });
       ctx.current = context;
       await context.resume();
-      await context.audioWorklet.addModule("/pcm.js");
+      await context.audioWorklet.addModule(new URL("./pcm.js", location.href).href);
       if (signal.aborted) return;
       const input = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -762,7 +777,7 @@ function Voice({
             idle: call ? "輪流對話" : "最長 60 秒",
             starting: "正在開啟咪高峰…",
             record: call ? "聆聽中 · 停頓後自動送出" : "錄音中",
-            transcribe: "本機轉寫中…",
+            transcribe: document.documentElement.dataset.runtime === "browser" ? "Fish Audio 轉寫中…" : "本機轉寫中…",
             review: "試聽及確認",
             waiting: "等待回覆…",
             speak: "翔陽講緊嘢",
@@ -806,7 +821,7 @@ function Voice({
             {!s.model.startsWith("mock-") &&
               "文字會交給已選的聊天服務，可能收費。"}
           </small>
-          {call && !s.speech.recognition && <p>未安裝本機語音模型</p>}
+          {call && !s.speech.recognition && <p>{document.documentElement.dataset.runtime === "browser" ? "請先在後台連接 Fish Audio 才可使用通話" : "未安裝本機語音模型"}</p>}
           <button
             className="primary"
             disabled={call && (!s.speech.recognition || s.conversation.pending)}

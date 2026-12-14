@@ -20,13 +20,14 @@ export async function answer(
   const memory = world.memories
     .filter(
       (m) =>
+        (task !== "post" && task !== "comment" || m.scope === "public") &&
         (terms.some((t) => t.length >= 2 && m.content.toLowerCase().includes(t)) ||
           m.locked || Date.now() - m.created < 30 * 24 * 60 * 60 * 1000),
     )
     .sort((a, b) => b.created - a.created)
     .slice(0, 8)
     .map((m) => m.content);
-  const history = world.messages
+  const history = (task === "post" || task === "comment" ? [] : world.messages)
     .filter((m) => m.created > (world.contextCutoff || 0) && !(world.redactedSources || []).includes(m.id))
     .slice(-12)
     .map((m) => ({
@@ -62,8 +63,8 @@ export async function answer(
         { role: "user", content: input },
       ],
       response_format: { type: "json_object" },
-      max_tokens: 350,
-      temperature: 0.8,
+      max_tokens: world.providerSettings?.maxTokens || 350,
+      temperature: world.providerSettings?.temperature ?? 0.8,
     }),
   });
   if (!r.ok)

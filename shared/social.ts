@@ -7,6 +7,7 @@ export type SocialItem = {
   parent: string | null;
   translation: string | null;
   photo: number;
+  photoUrl?: string;
   saved: number;
   mock: number;
 };

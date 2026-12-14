@@ -108,6 +108,8 @@ YouTube 等外部來源只提供標題與進度，官方播放器不向 App 提�
 
 ## GitHub Pages 瀏覽器版
 
+**原版共用介面試用：** [直接開啟原版介面](https://chaneloki.github.io/haikyu/browser.html)。此頁直接使用原版聊天、朋友圈、陪伴、共同回憶和管理後台，並讀寫同一瀏覽器內既有版本的 IndexedDB；Mac 關機後仍可開啟。可在原版後台「服務與用量」匯出／匯入 JSON。它目前是試用入口，公開網址根目錄仍顯示既有版本。原版介面在瀏覽器已驗證聊天、人設及記憶、朋友圈、YouTube 媒體進度及討論、相片／語音附件資料流程；本地影片檔案上傳、授權畫面／字幕感知、關閉 App 後自主排程、Qwen 瀏覽器接入及準確港幣費用上限仍未完成。Fish 音訊與外部模型只以測試替身驗證，真實金鑰及 iPhone Safari 尚待驗證。原版瀏覽器版本的金鑰保存在該裝置 IndexedDB，直接從瀏覽器送到供應商；JSON 備份不含金鑰。
+
 GitHub Pages 網址 [chaneloki.github.io/haikyu](https://chaneloki.github.io/haikyu/) 可在手機或電腦打開，無需 Mac 開機。第一次打開在「設定」填入自己的 DeepSeek API Key，角色文字、聊天、記憶、朋友圈、媒體清單及語音訊息保存在該瀏覽器的 IndexedDB。可按「匯出備份」下載 JSON，亦可匯入瀏覽器版或桌面版 `/api/export` 的 JSON。匯出檔不包括 DeepSeek 或 Fish API Key，但包括已保存的錄音及合成聲音。請定期備份，因為清除網站資料、換瀏覽器或系統清理儲存空間會令本機資料消失。
 
 瀏覽器版播放器使用 YouTube 官方 IFrame API，播放時保存進度，重開頁面會從上次位置接續；影片不允許嵌入時會顯示原因、原站連結及手動同步。聊天可按「錄語音訊息」，預聽後用 Fish 轉寫或手動填入文字，傳送後保存錄音、文字及翔陽回覆。翔陽訊息可按「生成語音」。設定頁可輸入 Fish API Key 和有使用權的 Voice ID 或 fish.audio/m/ 連結，按「測試連線及試聽」。語音通話採逐輪按鍵錄音、Fish 轉寫、DeepSeek 回覆、Fish 合成日文聲音；沒有持續串流或背景通話。Fish TTS 使用 s3-pro-free，轉寫使用 transcribe-2-pro，後者可能收費。未輸入金鑰不會呼叫 Fish。每日最多 20 次模型請求及 20 次 Fish 語音請求，配額限制只在本機執行。

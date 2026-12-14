@@ -7,6 +7,7 @@ export default defineConfig({
       input: {
         main: resolve(import.meta.dirname, "index.html"),
         phone: resolve(import.meta.dirname, "phone.html"),
+        browser: resolve(import.meta.dirname, "browser.html"),
       },
     },
   },

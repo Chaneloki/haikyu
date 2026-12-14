@@ -6,7 +6,8 @@ export type Message = {
   created: number;
   image?: string;
   audio?: string;
-  medium?: "text" | "voice" | "call";
+  medium?: "text" | "voice" | "call" | "image" | "web";
+  saved?: boolean;
   link?: { title: string; url: string; source: string; snippet: string };
 };
 export type Memory = {
@@ -17,6 +18,7 @@ export type Memory = {
   created: number;
   source: string;
   locked?: boolean;
+  importance?: number;
 };
 export type Post = {
   id: string;
@@ -24,12 +26,16 @@ export type Post = {
   text: string;
   created: number;
   image?: string;
+  saved?: boolean;
+  zh?: string;
   likes: string[];
   comments: {
     id: string;
     actor: "user" | "hinata";
     text: string;
     created: number;
+    parentId?: string;
+    zh?: string;
   }[];
 };
 export type Media = {
@@ -41,6 +47,9 @@ export type Media = {
   track?: number;
   saved: boolean;
   created: number;
+  actor?: "user" | "hinata";
+  played?: number;
+  lastReactionAt?: number;
   notes?: {
     id: string;
     actor: "user" | "hinata";
@@ -57,7 +66,8 @@ export type World = {
   profileDraft?: string;
   profileVersion?: number;
   profileVersions?: { version: number; body: string; created: number }[];
-  model?: "deepseek-flash" | "deepseek-v4-pro";
+  model?: "mock-local" | "mock-brief" | "deepseek-flash" | "deepseek-v4-pro";
+  providerSettings?: { temperature: number; maxTokens: number; contextBytes: number; dailyHKD: number; monthlyHKD: number };
   redactedSources?: string[];
   contextCutoff?: number;
   usage?: { id: string; model: string; inputTokens: number; outputTokens: number; created: number }[];
@@ -68,7 +78,10 @@ export type World = {
   messages: Message[];
   memories: Memory[];
   posts: Post[];
+  socialName?: string;
+  socialAvatar?: string;
   media: Media[];
+  watchHistory?: { id: string; item: string; created: number; seconds: number; track: number }[];
   apiKey: string;
   fishKey?: string;
   fishVoiceId?: string;
@@ -91,6 +104,7 @@ export const fresh = (): World => ({
   memories: [],
   posts: [],
   media: [],
+  watchHistory: [],
   apiKey: "",
   fishKey: "",
   fishVoiceId: "",
@@ -104,10 +118,11 @@ export function normalizeWorld(world: World): World {
     ...world,
     profileVersion: world.profileVersion || 1,
     profileVersions: Array.isArray(world.profileVersions) ? world.profileVersions : [],
-    model: world.model === "deepseek-v4-pro" ? "deepseek-v4-pro" : "deepseek-flash",
+    model: ["mock-local", "mock-brief", "deepseek-flash", "deepseek-v4-pro"].includes(String(world.model)) ? world.model : "deepseek-flash",
     redactedSources: Array.isArray(world.redactedSources) ? world.redactedSources : [],
     contextCutoff: Number.isFinite(world.contextCutoff) ? world.contextCutoff : 0,
     usage: Array.isArray(world.usage) ? world.usage : [],
+    watchHistory: Array.isArray(world.watchHistory) ? world.watchHistory : [],
     companionFrequency: world.companionFrequency === 90 || world.companionFrequency === 300 ? world.companionFrequency : 0,
   };
 }

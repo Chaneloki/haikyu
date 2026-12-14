@@ -21,7 +21,6 @@ import { base64, resize, Links } from "./media";
 import "./moments.css";
 
 const base = "/api/v1/social/";
-const photo = (id: string) => base + "photo/" + id;
 const stamp = (time: number) =>
   new Date(time).toLocaleString("zh-HK", {
     month: "short",
@@ -82,6 +81,7 @@ export function Moments({
     box = useRef<HTMLInputElement>(null),
     sequence = useRef(0);
   const posting = useRef(false);
+  const photo = (id: string) => feed?.items.find((item) => item.id === id)?.photoUrl || base + "photo/" + id;
   const mock = s.model.startsWith("mock-");
   const who = (actor: string) =>
     actor === "user" ? feed?.name || "我" : s.profile.名字;
@@ -294,7 +294,7 @@ export function Moments({
         <div className="feedBody">
           <div
             className="momentCover"
-            style={{ backgroundImage: "url(/api/v1/image/background)" }}
+            style={{ backgroundImage: `url(${s.backgroundUrl || "/api/v1/image/background"})` }}
           >
             <div>
               {filter === "user" || filter === "hinata" ? (
@@ -321,7 +321,7 @@ export function Moments({
             ))}
           </div>
           {!modal && alert}
-          {feed && !feed.auto && filter === "all" && (
+          {feed && !feed.auto && !s.browserLocal && filter === "all" && (
             <button className="autoHint" onClick={() => open("settings")}>
               <Sun />
               翔陽自動發文及回應未開啟 · 設定
@@ -589,7 +589,7 @@ export function Moments({
               </select>
             </label>
             <button
-              disabled={busy}
+              disabled={busy || s.browserLocal}
               className={feed?.auto ? "active" : ""}
               onClick={auto}
             >
@@ -597,7 +597,9 @@ export function Moments({
               自動發文及回應 · {feed?.auto ? "開" : "關"}
             </button>
             <small>
-              按翔陽當地時間每日最多一篇近況。佢可以只讚好或保持安靜。未選用外部服務時使用本機測試。
+              {s.browserLocal
+                ? "瀏覽器關閉期間不能可靠執行自動發文或回應；目前只支援手動邀請。"
+                : "按翔陽當地時間每日最多一篇近況。佢可以只讚好或保持安靜。未選用外部服務時使用本機測試。"}
             </small>
             <button
               disabled={busy}
