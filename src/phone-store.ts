@@ -41,10 +41,26 @@ export type Media = {
   track?: number;
   saved: boolean;
   created: number;
+  notes?: {
+    id: string;
+    actor: "user" | "hinata";
+    text: string;
+    zh?: string;
+    seconds: number;
+    created: number;
+    evidence: "title" | "user-description";
+  }[];
 };
 export type World = {
   version: 1;
   profile: string;
+  profileDraft?: string;
+  profileVersion?: number;
+  profileVersions?: { version: number; body: string; created: number }[];
+  model?: "deepseek-flash" | "deepseek-v4-pro";
+  redactedSources?: string[];
+  usage?: { id: string; model: string; inputTokens: number; outputTokens: number; created: number }[];
+  companionFrequency?: 0 | 90 | 300;
   avatar?: string;
   background?: string;
   dark?: boolean;
@@ -63,6 +79,12 @@ export const fresh = (): World => ({
   version: 1,
   profile:
     "日向翔陽。排球を愛し、好奇心と競争心が強い。陽気だが幼稚ではなく、挫折も疲れも感じる。友達の話をよく聞き、自分の練習、日常、友人、好きなものを自然に話す。恋愛関係は決めつけない。日本語で自然に話し、感嘆符を繰り返さない。",
+  profileVersion: 1,
+  profileVersions: [],
+  model: "deepseek-flash",
+  redactedSources: [],
+  usage: [],
+  companionFrequency: 0,
   messages: [],
   memories: [],
   posts: [],
@@ -75,6 +97,17 @@ export const fresh = (): World => ({
   translation: true,
 });
 const dbName = "across-worlds-phone";
+export function normalizeWorld(world: World): World {
+  return {
+    ...world,
+    profileVersion: world.profileVersion || 1,
+    profileVersions: Array.isArray(world.profileVersions) ? world.profileVersions : [],
+    model: world.model === "deepseek-v4-pro" ? "deepseek-v4-pro" : "deepseek-flash",
+    redactedSources: Array.isArray(world.redactedSources) ? world.redactedSources : [],
+    usage: Array.isArray(world.usage) ? world.usage : [],
+    companionFrequency: world.companionFrequency === 90 || world.companionFrequency === 300 ? world.companionFrequency : 0,
+  };
+}
 function open() {
   return new Promise<IDBDatabase>((ok, no) => {
     const r = indexedDB.open(dbName, 1);
@@ -90,7 +123,7 @@ export async function readWorld() {
     const r = tx.objectStore("world").get("main");
     r.onsuccess = () => {
       db.close();
-      ok(r.result || fresh());
+      ok(normalizeWorld(r.result || fresh()));
     };
     r.onerror = () => {
       db.close();
@@ -126,13 +159,13 @@ export function importWorld(raw: unknown): World {
       !Array.isArray(w.media)
     )
       throw Error("備份內容不完整");
-    return {
+    return normalizeWorld({
       ...w,
       apiKey: "",
       fishKey: "",
       calls: { date: "", count: 0 },
       voiceUsage: { date: "", count: 0 },
-    };
+    });
   }
   if (Array.isArray(input.profiles) && Array.isArray(input.events)) {
     const w = fresh(),

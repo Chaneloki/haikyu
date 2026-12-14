@@ -218,6 +218,16 @@ button:disabled { opacity: .48; cursor: default; }
 .phone .photoPick { display: inline-flex; cursor: pointer; padding: 9px 13px; border-radius: 10px; background: var(--tint); color: var(--accent); }
 .phone .photoPick input { display: none; }
 .phone img { max-width: 100%; }
+.mediaTogether { margin: 20px 0; border-top: 1px solid var(--line); padding-top: 14px; }
+.mediaTogether > .row:first-child { justify-content: space-between; }
+.mediaTogether > .row:first-child strong { font-size: 17px; }
+.mediaTogether textarea { min-height: 66px; }
+.mediaTogether .mediaNote { margin: 8px 0; padding: 12px 14px; }
+.mediaTogether .mediaNote p { margin: 5px 0; }
+.mediaTogether .mediaNote .translation { color: var(--soft); }
+.songResults { border: 1px solid var(--line); background: var(--paper); padding: 13px; }
+.songResults .row { border-top: 1px solid var(--line); padding-top: 8px; justify-content: space-between; }
+.songResults a { overflow-wrap: anywhere; }
 .phone iframe, .phone video { width: 100%; aspect-ratio: 16/9; border: 0; background: #111; }
 .phone .ytScreen { width: 100%; aspect-ratio: 16/9; min-height: 200px; background: #111; }
 .phone .ytScreen iframe { display: block; height: 100%; }

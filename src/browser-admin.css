@@ -1,0 +1,70 @@
+.browserAdmin {
+  --paper: #fff;
+  --bg: #fcfaf6;
+  --ink: #322f2c;
+  --soft: #716d67;
+  --line: #ece8e1;
+  --accent: #eb6829;
+  --tint: #ffebdb;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--ink);
+}
+.browserAdmin.dark {
+  --paper: #27292e;
+  --bg: #1e2025;
+  --ink: #fff7eb;
+  --soft: #c7c3bb;
+  --line: #404044;
+  --accent: #ff985c;
+  --tint: #543527;
+  color-scheme: dark;
+}
+.browserAdmin button, .browserAdmin input, .browserAdmin textarea, .browserAdmin select { font: inherit; color: inherit; }
+.browserAdmin button { border: 0; background: transparent; padding: 8px 10px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; justify-content: center; border-radius: 8px; }
+.browserAdmin button:hover { background: var(--tint); }
+.browserAdmin button:disabled { opacity: .5; cursor: default; }
+.browserAdmin svg { width: 18px; height: 18px; }
+.adminHeader { flex: none; height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 max(12px, calc((100% - 1040px)/2)); background: var(--paper); border-bottom: 1px solid var(--line); }
+.adminHeader strong { font-size: 19px; }
+.adminHeader button:first-child { color: var(--accent); }
+.adminTabs { flex: none; display: flex; overflow-x: auto; gap: 3px; padding: 0 max(12px, calc((100% - 1040px)/2)); border-bottom: 1px solid var(--line); background: var(--paper); scrollbar-width: thin; }
+.adminTabs button { white-space: nowrap; border-radius: 0; padding: 13px 15px; color: var(--soft); border-bottom: 2px solid transparent; }
+.adminTabs button.active { color: var(--accent); border-color: var(--accent); font-weight: 700; }
+.adminContent { flex: 1; overflow-y: auto; width: 100%; padding: 24px max(16px, calc((100% - 760px)/2)) 70px; }
+.adminContent h2 { font-size: 21px; margin: 0; }
+.adminContent h3 { font-size: 17px; margin: 0 0 15px; }
+.adminContent p { color: var(--soft); line-height: 1.65; }
+.adminIdentity { display: flex; align-items: center; gap: 14px; margin: 0 0 22px; }
+.adminIdentity img { width: 62px; height: 62px; object-fit: cover; border-radius: 50%; }
+.adminIdentity p { margin: 2px 0 0; font-size: 13px; }
+.adminPanel, .adminMemory { background: var(--paper); border: 1px solid var(--line); padding: 20px; margin: 14px 0; }
+.adminPanel label { display: block; font-weight: 600; margin: 0 0 17px; }
+.adminPanel label > textarea, .adminPanel label > input:not([type="checkbox"]), .adminPanel label > select,
+.adminRow > input { display: block; width: 100%; margin-top: 6px; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 10px; outline-color: var(--accent); }
+.adminPanel textarea { resize: vertical; min-height: 88px; }
+.adminPanel textarea[rows="13"] { min-height: 280px; }
+.adminRow { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
+.adminRow > input, .adminRow > label { flex: 1; min-width: 150px; }
+.adminPanel .adminCheck { flex: none; min-width: 90px; display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
+.adminActions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; margin-top: 12px; }
+.adminActions button, .adminImport { border: 1px solid var(--line) !important; background: var(--paper); padding: 9px 15px !important; border-radius: 7px; cursor: pointer; }
+.adminActions .primary, .adminActions .primary:hover { background: var(--accent); border-color: var(--accent) !important; color: #fff; }
+.adminActions .danger { color: #b94a36; }
+.adminImport input { display: none; }
+.adminMemory p { color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.adminMemory small { color: var(--soft); display: block; }
+.adminMemory details { margin: 12px 0; }
+.adminMemory pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; color: var(--soft); }
+.adminNotice { padding: 10px 14px; background: var(--tint); color: var(--ink) !important; position: sticky; bottom: 8px; }
+@media (max-width: 480px) {
+  .adminHeader { height: 56px; padding: 0 7px; }
+  .adminHeader strong { font-size: 17px; }
+  .adminHeader button { font-size: 12px; padding: 7px 5px; }
+  .adminTabs { padding: 0 7px; }
+  .adminTabs button { padding: 10px 11px; font-size: 13px; }
+  .adminContent { padding: 15px 12px 54px; }
+  .adminPanel, .adminMemory { padding: 15px; }
+}

@@ -1,7 +1,7 @@
 import type { World } from "./phone-store";
 export async function answer(
   world: World,
-  task: "chat" | "post" | "comment" | "call",
+  task: "chat" | "post" | "comment" | "call" | "media",
   input: string,
 ) {
   if (!world.apiKey) throw Error("請先到設定輸入 DeepSeek API Key");
@@ -20,13 +20,14 @@ export async function answer(
   const memory = world.memories
     .filter(
       (m) =>
-        m.scope === "private" &&
-        terms.some((t) => t.length >= 2 && m.content.toLowerCase().includes(t)),
+        (terms.some((t) => t.length >= 2 && m.content.toLowerCase().includes(t)) ||
+          m.locked || Date.now() - m.created < 30 * 24 * 60 * 60 * 1000),
     )
     .sort((a, b) => b.created - a.created)
     .slice(0, 8)
     .map((m) => m.content);
   const history = world.messages
+    .filter((m) => !(world.redactedSources || []).includes(m.id))
     .slice(-12)
     .map((m) => ({
       role: m.actor === "user" ? "user" : "assistant",
@@ -40,6 +41,8 @@ export async function answer(
       ? "寫一則你的日常朋友圈，內容有自己生活的細節，不必每次提朋友。"
       : task === "comment"
         ? "對朋友的動態自然留言，簡短貼題。"
+        : task === "media"
+          ? "你正在同朋友一起播放媒體。播放器只提供標題及進度，你沒有直接聽到 YouTube 音訊，也沒有看到影片畫面。朋友提供的片段描述只可稱作朋友的描述，不可假裝自己已看見或聽見。自動發言時可以選擇沉默，沉默時 ja 與 zh 都填空字串。若有話想講，簡短、自然、貼合已知資料，不要不停解說或劇透。"
         : task === "call"
           ? "你正在同朋友逐輪語音通話。講一兩句自然口語，不要長篇解說。錄音只提供轉寫文字，不能聲稱聽到語氣或背景聲。"
         : "在私人聊天延續對話。朋友要歌曲或真實連結時先表示你想找甚麼，結果會由系統搜尋。") +
@@ -52,7 +55,7 @@ export async function answer(
       Authorization: "Bearer " + world.apiKey,
     },
     body: JSON.stringify({
-      model: "deepseek-flash",
+      model: world.model || "deepseek-flash",
       messages: [
         { role: "system", content: system },
         ...history,
@@ -91,9 +94,14 @@ export async function answer(
     memory:
       typeof parsed.memory === "string" ? parsed.memory.slice(0, 160) : null,
     calls: { date: today, count: count + 1 },
+    usage: {
+      model: world.model || "deepseek-flash",
+      inputTokens: Number(data.usage?.prompt_tokens || 0),
+      outputTokens: Number(data.usage?.completion_tokens || 0),
+    },
   };
 }
-export async function songSearch(query: string) {
+export async function songSearch(query: string): Promise<{ title: string; url: string; source: string; snippet: string }[]> {
   const url =
     "https://itunes.apple.com/search?" +
     new URLSearchParams({

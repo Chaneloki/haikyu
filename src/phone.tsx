@@ -19,6 +19,7 @@ import { answer, songSearch } from "./phone-ai";
 import { dataUrl, fishSpeech, fishTranscribe, voiceId } from "./phone-voice";
 import { resolveMedia } from "../shared/playback";
 import { SharedPlayer, type Position } from "./shared-player";
+import { BrowserAdmin } from "./browser-admin";
 import type { Item } from "../shared/playback";
 import "./phone.css";
 const id = () => crypto.randomUUID(),
@@ -43,10 +44,12 @@ function PhonePlayer({
   media,
   mode,
   save,
+  playback,
 }: {
   media: Media;
   mode: ReturnType<typeof resolveMedia>;
   save: (position: Position) => void;
+  playback: (position: Position, playing: boolean) => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const lastSaved = useRef(0);
@@ -63,7 +66,8 @@ function PhonePlayer({
       item={item}
       videoRef={videoRef}
       subtitle=""
-      onTick={(position, flush) => {
+      onTick={(position, flush, playing) => {
+        playback(position, playing);
         if (flush || Date.now() - lastSaved.current > 5000) {
           lastSaved.current = Date.now();
           save(position);
@@ -74,7 +78,7 @@ function PhonePlayer({
 }
 function App() {
   const [world, setWorld] = useState<World>(),
-    [page, setPage] = useState("聊天"),
+    [page, setPage] = useState(location.hash === "#admin" ? "後台管理" : "聊天"),
     [draft, setDraft] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
@@ -82,6 +86,7 @@ function App() {
       { title: string; url: string; source: string; snippet: string }[]
     >([]),
     [query, setQuery] = useState(""),
+    [mediaTitle, setMediaTitle] = useState(""),
     [selected, setSelected] = useState(""),
     [recording, setRecording] = useState(false),
     [clip, setClip] = useState<{ audio: string; blob: Blob }>(),
@@ -89,12 +94,23 @@ function App() {
     [callOpen, setCallOpen] = useState(false),
     [callStatus, setCallStatus] = useState(""),
     [sampleVoice, setSampleVoice] = useState("");
+  const [mediaScene, setMediaScene] = useState("");
+  const [mediaTalk, setMediaTalk] = useState("");
+  const [mediaStatus, setMediaStatus] = useState("");
+  const [songQuery, setSongQuery] = useState("");
+  const [songResults, setSongResults] = useState<Awaited<ReturnType<typeof songSearch>>>([]);
   const ref = useRef<World>(undefined);
   const end = useRef<HTMLDivElement>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const recordTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const callRef = useRef(false);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const playbackRef = useRef({ id: "", playing: false, seconds: 0, startedAt: 0, lastRemarkAt: 0 });
+  const mediaBusyRef = useRef(false);
+  useEffect(() => {
+    history.replaceState(null, "", location.pathname + (page === "後台管理" ? "#admin" : ""));
+  }, [page]);
   useEffect(() => {
     readWorld()
       .then((w) => {
@@ -108,7 +124,10 @@ function App() {
     const next = fn(structuredClone(ref.current!));
     ref.current = next;
     setWorld(next);
-    writeWorld(next).catch((e) => setError("儲存失敗，請即時匯出備份。" + e));
+    const saved = saveQueue.current.catch(() => {}).then(() => writeWorld(next));
+    saveQueue.current = saved;
+    saved.catch((e) => setError("儲存失敗，請即時匯出備份。" + e));
+    return saved;
   }
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -185,6 +204,8 @@ function App() {
       };
       update((w) => {
         w.calls = result.calls;
+        if ("usage" in result && result.usage)
+          w.usage?.unshift({ id: id(), ...result.usage, created: Date.now() });
         w.messages.push(reply);
         if (
           "memory" in result &&
@@ -332,11 +353,75 @@ function App() {
     if (!confirm("匯入會取代手機現有資料。建議先匯出備份。繼續？")) return;
     next.apiKey = ref.current!.apiKey;
     next.fishKey = ref.current!.fishKey;
+    await saveQueue.current;
     ref.current = next;
     await writeWorld(next);
     setWorld(next);
     setError("");
   }
+  async function mediaResponse(mediaId: string, scene = "", automatic = false) {
+    const snapshot = ref.current;
+    const item = snapshot?.media.find((m) => m.id === mediaId);
+    if (!snapshot?.apiKey || !item || mediaBusyRef.current) return;
+    const mediaItem = item;
+    mediaBusyRef.current = true;
+    playbackRef.current.lastRemarkAt = Date.now();
+    setMediaStatus("翔陽諗緊而家適唔適合講嘢…");
+    try {
+      const description = scene.trim();
+      const previous = (item.notes || []).slice(-5).map((n) => (n.actor === "user" ? "朋友" : "翔陽") + "：" + n.text);
+      const input = JSON.stringify({
+        activity: item.kind === "music" ? "一起聽歌" : "一起看影片",
+        title: item.title,
+        progressSeconds: Math.floor(playbackRef.current.id === item.id ? playbackRef.current.seconds : item.seconds),
+        evidence: description ? "以下是朋友對片段的描述，並非你親自看見或聽見" : "只有標題與進度；沒有畫面、音訊或字幕",
+        friendDescription: description || null,
+        recentConversation: previous,
+        initiation: automatic ? "如果無貼題想法可以保持安靜" : "朋友邀請你講兩句",
+      });
+      const result = await answer(snapshot, "media", input);
+      await update((w) => {
+        w.calls = result.calls;
+        w.usage?.unshift({ id: id(), ...result.usage, created: Date.now() });
+        if (result.ja.trim()) {
+          const target = w.media.find((m) => m.id === mediaId);
+          if (target) {
+            target.notes ||= [];
+            target.notes.push({
+            id: id(), actor: "hinata", text: result.ja, zh: result.zh,
+            seconds: Math.floor(playbackRef.current.seconds || mediaItem.seconds),
+            created: Date.now(), evidence: description ? "user-description" : "title",
+            });
+          }
+          if (target && !w.memories.some((m) => m.source === "media:" + mediaId))
+            w.memories.unshift({
+              id: id(), content: "與朋友一起" + (mediaItem.kind === "music" ? "聽" : "看") + "《" + mediaItem.title + "》",
+              kind: "共同娛樂", scope: "private", source: "media:" + mediaId,
+              created: Date.now(),
+            });
+        }
+        return w;
+      });
+      setMediaStatus(result.ja.trim() ? "翔陽剛剛分享咗想法。" : "翔陽今次選擇保持安靜。");
+    } catch (reason) {
+      setMediaStatus("暫時未能取得翔陽回應：" + String(reason));
+    } finally {
+      mediaBusyRef.current = false;
+    }
+  }
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const frequency = ref.current?.companionFrequency || 0;
+      const state = playbackRef.current;
+      if (!frequency || !ref.current?.apiKey || !state.playing || !state.id || !state.startedAt || mediaBusyRef.current) return;
+      if (Date.now() - state.startedAt < frequency * 1000 || Date.now() - state.lastRemarkAt < frequency * 1000) return;
+      void mediaResponse(state.id, "", true);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    if (page !== "一起聽歌" && page !== "一起睇戲") playbackRef.current.playing = false;
+  }, [page]);
   if (!world) return <p>載入中… {error}</p>;
   const visible = world.media.filter((m) =>
     page === "一起聽歌" ? m.kind === "music" : m.kind === "video",
@@ -348,6 +433,19 @@ function App() {
   } catch {}
   const companionPage = ["陪伴", "一起聽歌", "一起睇戲"].includes(page);
   const avatar = world.avatar || "./hinata.jpg";
+  if (page === "後台管理")
+    return (
+      <BrowserAdmin
+        world={world}
+        update={update}
+        exit={() => setPage("聊天")}
+        openSettings={() => setPage("設定")}
+        download={download}
+        importFile={importFile}
+        picture={picture}
+        error={error}
+      />
+    );
   return (
     <div className={"phone " + (world.dark ? "dark" : "")}>
       <header className="phoneHeader">
@@ -617,7 +715,7 @@ function App() {
                   const item: Media = {
                     id: id(),
                     kind,
-                    title: url.hostname + url.pathname,
+                    title: mediaTitle.trim() || url.hostname + url.pathname,
                     url: url.href,
                     seconds: 0,
                     saved: false,
@@ -629,6 +727,7 @@ function App() {
                   });
                   setSelected(item.id);
                   setQuery("");
+                  setMediaTitle("");
                 } catch {
                   setError("請輸入完整連結");
                 }
@@ -639,8 +738,31 @@ function App() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
+              <input aria-label="媒體名稱" placeholder="名稱（可選）" value={mediaTitle} onChange={(event) => setMediaTitle(event.target.value)} />
               <button className="pill">加入清單</button>
             </form>
+            {page === "一起聽歌" && (
+              <form className="row" onSubmit={(event) => {
+                event.preventDefault();
+                void run(async () => setSongResults(await songSearch(songQuery.trim())));
+              }}>
+                <input aria-label="搜尋歌曲" placeholder="歌名、歌手或關鍵字" value={songQuery} onChange={(event) => setSongQuery(event.target.value)} required />
+                <button className="pill" disabled={busy}>搜尋歌曲</button>
+              </form>
+            )}
+            {songResults.length > 0 && page === "一起聽歌" && (
+              <section className="songResults">
+                <small>Apple Music 公開目錄 · 打開原站播放</small>
+                {songResults.map((song) => <div className="row" key={song.url}>
+                  <a href={song.url} target="_blank" rel="noreferrer">{song.title} ↗</a>
+                  <button onClick={() => {
+                    const media: Media = { id: id(), kind: "music", title: song.title, url: song.url, seconds: 0, saved: false, created: Date.now() };
+                    void update((w) => { w.media.unshift(media); return w; });
+                    setSelected(media.id);
+                  }}>加入共同歌單</button>
+                </div>)}
+              </section>
+            )}
             {active && (
               <>
                 <h2>{active.title}</h2>
@@ -659,8 +781,61 @@ function App() {
                         return w;
                       })
                     }
+                    playback={(position, playing) => {
+                      const state = playbackRef.current;
+                      if (state.id !== active.id) {
+                        state.id = active.id;
+                        state.startedAt = 0;
+                        state.lastRemarkAt = 0;
+                      }
+                      state.seconds = position.seconds;
+                      if (playing && !state.playing) state.startedAt = Date.now();
+                      if (!playing) state.startedAt = 0;
+                      state.playing = playing;
+                    }}
                   />
                 )}
+                <section className="mediaTogether">
+                  <div className="row">
+                    <strong>翔陽發言</strong>
+                    <select aria-label="翔陽發言頻率" value={world.companionFrequency || 0} onChange={(event) => void update((w) => { w.companionFrequency = Number(event.target.value) as World["companionFrequency"]; return w; })}>
+                      <option value="0">只在我邀請時</option>
+                      <option value="90">偶爾 · 最少隔 90 秒</option>
+                      <option value="300">安靜 · 最少隔 5 分鐘</option>
+                    </select>
+                  </div>
+                  <p className="hint">YouTube 官方播放器只提供標題及進度，翔陽無法直接聽到音訊或讀取對白。若想佢談具體片段，可提供你看到或聽到的內容。</p>
+                  <textarea aria-label="片段描述" placeholder="而家片段或一句對白（可選）" value={mediaScene} onChange={(event) => setMediaScene(event.target.value)} />
+                  <div className="row">
+                    <input aria-label="媒體留言" placeholder="同翔陽講兩句…" value={mediaTalk} onChange={(event) => setMediaTalk(event.target.value)} />
+                    <button className="pill" disabled={mediaBusyRef.current || !mediaTalk.trim()} onClick={() => {
+                      const text = mediaTalk.trim();
+                      setMediaTalk("");
+                      void update((w) => {
+                        const target = w.media.find((m) => m.id === active.id)!;
+                        target.notes ||= [];
+                        target.notes.push({ id: id(), actor: "user", text, seconds: Math.floor(playbackRef.current.seconds || active.seconds), created: Date.now(), evidence: mediaScene.trim() ? "user-description" : "title" });
+                        w.memories.unshift({ id: id(), content: "與翔陽一起" + (active.kind === "music" ? "聽" : "看") + "《" + active.title + "》時，朋友說：「" + text.slice(0, 160) + "」", kind: "共同娛樂", scope: "private", source: "media:" + active.id, created: Date.now() });
+                        return w;
+                      }).then(() => {
+                        if (ref.current?.apiKey) void mediaResponse(active.id, mediaScene);
+                        else setMediaStatus("留言已保存。連接聊天模型後翔陽先可以回應。");
+                      });
+                    }}>同翔陽交流</button>
+                  </div>
+                  <button disabled={!world.apiKey || mediaBusyRef.current} onClick={() => void mediaResponse(active.id, mediaScene)}>即刻試翔陽會否發言</button>
+                  {mediaStatus && <p role="status">{mediaStatus}</p>}
+                  {(active.notes || []).map((note) => <article key={note.id} className="mediaNote">
+                    <strong>{note.actor === "hinata" ? "日向翔陽" : "我"} · {Math.floor(note.seconds / 60)}:{String(note.seconds % 60).padStart(2, "0")}</strong>
+                    <p>{note.text}</p>
+                    {world.translation && note.zh && <p className="translation">{note.zh}</p>}
+                    {note.actor === "hinata" && world.fishKey && world.fishVoiceId && <button onClick={() => void run(async () => {
+                      useVoiceRequest();
+                      setSampleVoice(await fishSpeech(ref.current!.fishKey!, voiceId(ref.current!.fishVoiceId!), note.text));
+                    })}>生成日向語音</button>}
+                  </article>)}
+                  {sampleVoice && <audio controls src={sampleVoice} />}
+                </section>
               </>
             )}
             {visible.map((m) => (
@@ -764,6 +939,7 @@ function App() {
         {page === "設定" && (
           <>
             <h2>角色與資料</h2>
+            <button className="pill" onClick={() => setPage("後台管理")}>開啟世界管理後台</button>
             <div className="row appearanceRow">
               <img className="headerAvatar" src={avatar} alt="日向頭像" />
               <label className="photoPick">更換日向頭像
@@ -782,18 +958,7 @@ function App() {
                 {world.dark ? <Sun /> : <Moon />}{world.dark ? "淺色" : "深色"}
               </button>
             </div>
-            <label>
-              日向人設
-              <textarea
-                value={world.profile}
-                onChange={(e) =>
-                  update((w) => {
-                    w.profile = e.target.value;
-                    return w;
-                  })
-                }
-              />
-            </label>
+            <p className="hint">人設、版本、記憶及模型可以在「世界管理後台」編輯。</p>
             <label>
               DeepSeek API Key
               <input
