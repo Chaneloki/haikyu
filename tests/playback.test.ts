@@ -187,6 +187,8 @@ test("自動觀影經過間隔後可判斷，毋須等待最近一次進度上�
       preview: true,
     });
     assert.deepEqual(repeated, { quiet: true, reason: "cooldown" });
+    const empty = await post("add", { kind: "video", title: "未見內容", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" });
+    assert.deepEqual(await post("react", { id: empty.id, seconds: 180, track: 0, text: "", automatic: true }), { quiet: true, reason: "no_new_moment" });
     assert.equal(e.db.prepare("select count(*) n from media_notes").get()?.n, 2);
   } finally {
     server.close();

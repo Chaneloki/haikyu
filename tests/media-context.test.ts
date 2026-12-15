@@ -68,6 +68,13 @@ test("Gemini is opt-in, clips YouTube requests, keeps key out of settings, and r
     assert.equal(probe.text.includes("summary"), true);
     const probeBody = JSON.parse(String(calls[1].init.body));
     assert.equal(probeBody.generation_config.max_output_tokens, 512);
+    const whole = await gemini.transcribeWholeYouTube("https://youtu.be/dQw4w9WgXcQ", true, "video", 240);
+    assert.equal(whole.model, "gemini-3.8-flash");
+    const wholeBody = JSON.parse(String(calls[2].init.body));
+    assert.deepEqual(wholeBody.input[0].processing.content_layers, ["transcript"]);
+    assert.equal(wholeBody.input[0].processing.start_offset, undefined);
+    assert.equal(wholeBody.input[0].processing.end_offset, undefined);
+    assert.equal(wholeBody.generation_config.max_output_tokens, 16384);
   } finally { engine.db.close(); }
 });
 
@@ -96,6 +103,9 @@ test("media reply reads seen dialogue and excludes later transcript after seekin
     await post("react", { id: item.id, seconds: 21, track: 0, text: "你覺得點？" });
     assert.ok(prompts.some((prompt) => prompt.includes("visible line")));
     assert.ok(prompts.every((prompt) => !prompt.includes("future spoiler")));
+    const requestBody = JSON.parse(prompts.at(-1)!);
+    assert.ok(requestBody.messages[0].content.includes("唔係上堂"));
+    assert.ok(JSON.parse(requestBody.messages[1].content).剛才看過的對白.some((cue: { text: string }) => cue.text === "visible line"));
   } finally { server.close(); await once(server, "close"); engine.db.close(); rmSync(folder, { recursive: true, force: true }); }
 });
 
@@ -122,7 +132,7 @@ test("pre-transcription can run on share but Hinata receives it only after playb
   };
   try {
     const item = await post("add", { kind: "video", title: "fixture", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" });
-    await post("prepare", { id: item.id, start: 0, end: 8, confirmExternal: true });
+    await post("prepare-whole", { id: item.id, duration: 8, confirmExternal: true });
     const context = await (await fetch(base + "context/" + item.id)).json();
     assert.equal(context.cues[0].text, "actual line");
     assert.deepEqual(context.watched, []);

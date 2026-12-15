@@ -136,13 +136,21 @@ try {
         i.track === 2 && i.seconds === 33,
     );
   });
+  const list = (await lib()).items.find(
+    (i: { playlist: string }) => i.playlist === "PLdemo",
+  );
+  await page.request.post(url + "/api/v1/media/transcript", {
+    headers: { Origin: url },
+    data: { id: list.id, track: 2, text: "1\n00:00:30,000 --> 00:00:32,000\n見えたよ" },
+  });
+  await page.request.post(url + "/api/v1/media/progress", {
+    headers: { Origin: url },
+    data: { id: list.id, session: crypto.randomUUID(), seconds: 33, track: 2, watched: [{ start: 0, end: 33 }] },
+  });
   await page.clock.install();
   await page.getByLabel("翔陽發言").selectOption("90");
   await page.clock.fastForward(91_000);
   await page.getByText("翔陽剛剛分享咗想法。").waitFor();
-  const list = (await lib()).items.find(
-    (i: { playlist: string }) => i.playlist === "PLdemo",
-  );
   const denied = await page.request.post(url + "/api/v1/media/react", {
     headers: { Origin: url },
     data: {

@@ -130,6 +130,24 @@ export function installPlayback(
     db.prepare("insert into media_diagnostics(item,context,lastAnalysis,reason) values(?,?,?,?) on conflict(item) do update set context=excluded.context,lastAnalysis=excluded.lastAnalysis,reason=excluded.reason").run(id, JSON.stringify({ analysis: parsed.summary, clip: { start, end }, model: result.model, estimatedHKD: result.estimatedHKD }), Date.now(), "AI generated; not independently verified");
     res.json({ summary: parsed.summary, source: "gemini", transcriptCount: saveCues ? cues.length : 0, ...result, text: undefined });
   });
+  app.post("/api/media/prepare-whole", async (req, res) => {
+    const { id, duration, confirmExternal } = z.strictObject({ id: z.uuid(), duration: z.number().min(0).max(10800).default(0), confirmExternal: z.literal(true) }).parse(req.body);
+    const item = get(id);
+    if (item.mode !== "youtube" || !gemini) throw new ApiError(409, "GEMINI_SOURCE_UNAVAILABLE");
+    const result = await gemini.transcribeWholeYouTube(item.url, confirmExternal, item.kind as "video" | "music", duration);
+    const parsed = z.object({ cues: z.array(z.object({ start: z.number(), end: z.number(), text: z.string().min(1).max(1000), uncertain: z.boolean().optional() })).max(10000) }).parse(JSON.parse(result.text.replace(/^```(?:json)?\s*|\s*```$/g, "")));
+    const cues = parsed.cues.filter((cue) => Number.isFinite(cue.start) && Number.isFinite(cue.end) && cue.start >= 0 && cue.end > cue.start && (!duration || cue.end <= duration + 2)).sort((a, b) => a.start - b.start);
+    const coverageEnd = Math.max(0, ...cues.map((cue) => cue.end));
+    e.atomic(() => {
+      db.prepare("delete from media_cues where item=? and source='gemini'").run(id);
+      const insert = db.prepare("insert or ignore into media_cues(item,track,start,end,text,translation,speaker,source,uncertain) values(?,?,?,?,?,?,?,?,?)");
+      for (const cue of cues) insert.run(id, 0, cue.start, cue.end, cue.text, null, null, "gemini", 1);
+      db.prepare("delete from media_analysis where item=? and source in ('gemini-transcript','gemini-full-transcript')").run(id);
+      db.prepare("insert into media_analysis(item,start,end,summary,source,uncertain,created) values(?,?,?,?,?,?,?)").run(id, 0, Math.max(1, duration, coverageEnd), "", "gemini-full-transcript", 1, Date.now());
+      db.prepare("insert into media_diagnostics(item,context,lastAnalysis,reason) values(?,?,?,?) on conflict(item) do update set context=excluded.context,lastAnalysis=excluded.lastAnalysis,reason=excluded.reason").run(id, JSON.stringify({ transcript: "whole-video", cues: cues.length, coverageEnd, duration, model: result.model, estimatedHKD: result.estimatedHKD }), Date.now(), "AI generated; not independently verified");
+    });
+    res.json({ transcriptCount: cues.length, coverageEnd, duration, model: result.model, estimatedHKD: result.estimatedHKD });
+  });
   app.post("/api/media/resolve", (req, res) =>
     res.json(resolveMedia(schema["media/resolve"].parse(req.body).url)),
   );
@@ -370,7 +388,6 @@ export function installPlayback(
         res.json({ quiet: true, reason: "cooldown" });
         return;
       }
-      e.set("mediaRemark:" + id, String(Date.now()));
     }
     if (preview) {
       if (!automatic) throw new ApiError(400, "INVALID_INPUT");
@@ -380,6 +397,11 @@ export function installPlayback(
       }
       e.set("mediaPreview:" + id, String(Date.now()));
     }
+    if (automatic && !preview && !scene && !frame && !subtitle && !audio && !mediaContext.recent.some((cue) => cue.end >= seconds - 20) && !observedScenes.some((part) => part.end >= seconds - 20)) {
+      res.json({ quiet: true, reason: "no_new_moment" });
+      return;
+    }
+    if (automatic && !preview) e.set("mediaRemark:" + id, String(Date.now()));
     if ((frame || audio || subtitle) && (!authorized || item.mode !== "upload"))
       throw new ApiError(403, "PERCEPTION_DISABLED");
     if (frame) {
@@ -409,7 +431,7 @@ export function installPlayback(
         : z.union([pair, z.object({ quiet: z.literal(true) })]).parse(
             await g.media(
               model,
-              '你同朋友一齊觀看或聆聽。只根據實際提供嘅字幕、轉寫、畫面、朋友描述或對話回應。朋友提供嘅描述要當作朋友所講，唔好扮自己看到或聽到。若只有標題同時間，你唔知道影片對白、情節或歌曲聲音；可從共同陪伴、自己生活或已知記憶自然講一句，否則回 {"quiet":true}。避免重複講標題、問泛泛問題或劇透。朋友開口時請回答。輸出 JSON {"ja":"日文","zh":"繁中"}。',
+              '你同朋友並肩睇緊或聽緊，唔係上堂、寫觀後感或向朋友解說。按照已實際感知的內容，用日向自己的性格即時反應：可以笑、低聲吐槽、驚訝、改變頭先猜測，或者只講半句；冇新感受就安靜。每次最多一兩句自然日語口語，繁中忠實譯出語氣。唔好逐句覆述字幕、總結劇情、分析人物動機成篇文章，亦唔好每次都反問。朋友開口時先接住佢此刻嘅感受或問題，再講你自己真正在意嘅一點；可以有唔同睇法。只根據實際提供嘅字幕、轉寫、畫面或朋友描述。朋友描述要當作朋友所講，唔好扮自己看到或聽到；只有標題同時間就唔知道情節。唔好劇透未睇過嘅部分。自動發言而冇合適一句時回 {"quiet":true}。輸出 JSON {"ja":"日文","zh":"繁中"}。',
               {
                 自動反應: automatic,
                 資料來源:
@@ -423,7 +445,9 @@ export function installPlayback(
                 朋友留言: text,
                 朋友提供的片段描述: scene,
                 已播放字幕: subtitle,
-                實際看過的最近逐字稿: observed,
+                早前看過的對白線索: observed.slice(0, -8).slice(-12),
+                剛才看過的對白: observed.slice(-8),
+                此刻剛聽到的對白: mediaContext.current.map((cue) => cue.text),
                 實際看過的場景摘要: observedScenes,
                 剛才轉寫: speech,
                 剛才交流: history,

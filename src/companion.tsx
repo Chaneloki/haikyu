@@ -438,7 +438,8 @@ function Session({
     [contextReady, setContextReady] = useState(false),
     [settingsReady, setSettingsReady] = useState(false),
     [duration, setDuration] = useState(0),
-    [preparedUntil, setPreparedUntil] = useState(0),
+    [durationTimedOut, setDurationTimedOut] = useState(false),
+    [fullReady, setFullReady] = useState(false),
     [retrySeed, retryPreparation] = useState(0),
     [transcriptStatus, setTranscriptStatus] = useState(""),
     [geminiMode, setGeminiMode] = useState<"economy" | "smart" | "deep">("economy"),
@@ -448,7 +449,7 @@ function Session({
   useEffect(() => {
     alive.current = true;
     void request<{ cues: Cue[]; watched: Interval[]; analysis: (Interval & { source: string })[]; diagnostic?: { context?: string | { clip?: Interval } } | null }>("context/" + item.id).then((data) => {
-      if (alive.current) { setCues(data.cues); cueList.current = data.cues; ranges.current = data.watched; analysisEnd.current = analysisCursor(data); prepared.current = data.analysis.filter((part) => part.source === "gemini-transcript"); setPreparedUntil(prepared.current.reduce((end, part) => part.start <= end + 0.5 ? Math.max(end, part.end) : end, 0)); setContextReady(true); }
+      if (alive.current) { setCues(data.cues); cueList.current = data.cues; ranges.current = data.watched; analysisEnd.current = analysisCursor(data); prepared.current = data.analysis.filter((part) => part.source === "gemini-full-transcript" || part.source === "gemini-transcript"); setFullReady(data.analysis.some((part) => part.source === "gemini-full-transcript")); setContextReady(true); }
     }).catch(() => { setTranscriptStatus("未能載入逐字稿"); setContextReady(true); });
     void fetch("/api/v1/gemini/settings").then((response) => response.ok ? response.json() : null).then((data) => { if (data?.config) { geminiConfig.current = data.config; setGeminiMode(data.config.mode); } }).catch(() => {}).finally(() => setSettingsReady(true));
     return () => {
@@ -461,43 +462,42 @@ function Session({
     },
     [sub],
   );
+  useEffect(() => {
+    const timer = setTimeout(() => setDurationTimedOut(true), 3000);
+    return () => clearTimeout(timer);
+  }, []);
   const lastCue = useRef({ text: "", seconds: -100 });
   function analysisCursor(data: { analysis: (Interval & { source: string })[] }) {
     return Math.max(-1, ...data.analysis.filter((part) => part.source === "gemini").map((part) => part.end));
   }
   async function loadContext() {
     const data = await request<{ cues: Cue[]; watched: Interval[]; analysis: (Interval & { source: string })[]; diagnostic?: { context?: string | { clip?: Interval } } | null }>("context/" + item.id);
-    if (alive.current) { setCues(data.cues); cueList.current = data.cues; ranges.current = data.watched; analysisEnd.current = Math.max(analysisEnd.current, analysisCursor(data)); prepared.current = data.analysis.filter((part) => part.source === "gemini-transcript"); }
+    if (alive.current) { setCues(data.cues); cueList.current = data.cues; ranges.current = data.watched; analysisEnd.current = Math.max(analysisEnd.current, analysisCursor(data)); prepared.current = data.analysis.filter((part) => part.source === "gemini-full-transcript" || part.source === "gemini-transcript"); setFullReady(data.analysis.some((part) => part.source === "gemini-full-transcript")); }
   }
   useEffect(() => {
     const config = geminiConfig.current;
     const feature = item.kind === "music" ? config.enabled.lyrics : config.enabled.transcript;
-    if (!contextReady || !settingsReady || item.mode !== "youtube" || !feature || !config.enabled[item.kind === "music" ? "music" : "youtube"] || preparing.current || preparationFailed.current) return;
+    if (!contextReady || !settingsReady || item.mode !== "youtube" || !feature || !config.enabled[item.kind === "music" ? "music" : "youtube"] || preparing.current || preparationFailed.current || fullReady) return;
     // Imported captions already provide a transcript and avoid an unnecessary model call.
     if (cueList.current.some((cue) => cue.source === "imported")) return;
-    const limit = duration > 0 ? Math.min(Math.floor(duration), 900) : 8;
-    if (preparedUntil >= limit || limit < 3) {
-      if (duration > 0 && preparedUntil >= limit && preparedUntil > 0) setTranscriptStatus(`${duration > 900 ? "已完成首 15 分鐘" : "逐字稿已完成"}至 ${clock(preparedUntil)}；AI 內容請核對。`);
-      return;
-    }
-    const start = preparedUntil;
-    const end = Math.min(start === 0 ? 8 : start + { economy: 45, smart: 90, deep: 120 }[config.mode], limit);
-    if (end - start < 3) return;
+    if (!duration && !durationTimedOut) { setTranscriptStatus("正在讀取影片長度，準備全片逐字稿…"); return; }
     preparing.current = true;
-    setTranscriptStatus(`正在生成逐字稿 ${clock(start)}–${clock(end)}…`);
-    void request<{ transcriptCount: number }>("prepare", { id: item.id, start, end, confirmExternal: true }).then(async (result) => {
+    setTranscriptStatus("Gemini 正以一次請求生成全片逐字稿…");
+    void request<{ transcriptCount: number; coverageEnd: number; duration: number }>("prepare-whole", { id: item.id, duration: Math.min(Math.floor(duration || 0), 10800), confirmExternal: true }).then(async (result) => {
       await loadContext();
       if (!alive.current) return;
       preparing.current = false;
-      setPreparedUntil(end);
-      setTranscriptStatus(duration > 0 && end >= limit
-        ? `${duration > 900 ? "已完成首 15 分鐘" : "逐字稿已完成"}至 ${clock(end)}；AI 內容請核對。`
-        : `已生成至 ${clock(end)}（新增 ${result.transcriptCount} 句）；正在準備下一段。`);
+      setFullReady(true);
+      setTranscriptStatus(result.transcriptCount === 0
+        ? "全片請求已完成，但 Gemini 未辨識到對白；可以匯入字幕再核對。"
+        : result.duration && result.coverageEnd < result.duration - 60
+          ? `全片請求已完成，取得 ${result.transcriptCount} 句；最後字幕喺 ${clock(result.coverageEnd)}，末段可能無對白或輸出未完整，請核對。`
+          : `全片逐字稿請求已完成，取得 ${result.transcriptCount} 句；AI 內容請核對。`);
     }).catch((failure) => {
       preparationFailed.current = true;
       if (alive.current) setTranscriptStatus("逐字稿未能自動完成：" + (errors[(failure as Error).message] || (failure as Error).message));
     }).finally(() => { preparing.current = false; });
-  }, [contextReady, settingsReady, duration, preparedUntil, retrySeed, item.id]);
+  }, [contextReady, settingsReady, duration, durationTimedOut, fullReady, retrySeed, item.id]);
   async function performTranscript(file: File) {
     if (file.size > 1_000_000) return setTranscriptStatus("字幕檔超過 1 MB。");
     working(true); setTranscriptStatus("匯入字幕中…");
@@ -573,8 +573,13 @@ function Session({
     try {
       await serial.current;
       await request("progress", { id: item.id, session: session.current, ...pos.current, watched: ranges.current.slice(-500) });
+      if (!manual && analysisBusy.current) await analysisJob.current;
+      if (!manual && cueList.current.some((cue) => cue.start <= pos.current.seconds && cue.end >= pos.current.seconds)) {
+        setAutoStatus("影片仲有對白，翔陽等呢句講完先出聲。");
+        return;
+      }
       if (manual && text.trim() && geminiReady() &&
-        (geminiConfig.current.enabled.frames || geminiConfig.current.enabled.audio || !prepared.current.some((part) => part.start <= pos.current.seconds - 3 && part.end >= pos.current.seconds - 1))) {
+        (geminiConfig.current.enabled.frames || geminiConfig.current.enabled.audio || !fullReady && !prepared.current.some((part) => part.start <= pos.current.seconds - 3 && part.end >= pos.current.seconds - 1))) {
         if (analysisBusy.current) await analysisJob.current;
         else if (Date.now() - lastAnalysisTry.current > 30_000) await analyzeCurrent(false, true);
       }
@@ -684,7 +689,7 @@ function Session({
       !analysisBusy.current &&
       Date.now() - lastAnalysisTry.current > 30_000 &&
       !document.hidden &&
-      !((cueList.current.some((cue) => cue.source === "imported" && cue.end >= p.seconds - 15 && cue.start <= p.seconds) || prepared.current.some((part) => part.start <= p.seconds - 15 && part.end >= p.seconds)) && !geminiConfig.current.enabled.frames && !geminiConfig.current.enabled.audio) &&
+      !((cueList.current.some((cue) => cue.source === "imported" && cue.end >= p.seconds - 15 && cue.start <= p.seconds) || fullReady || prepared.current.some((part) => part.start <= p.seconds - 15 && part.end >= p.seconds)) && !geminiConfig.current.enabled.frames && !geminiConfig.current.enabled.audio) &&
       nextAnalysisClip(ranges.current, analysisEnd.current, p.seconds, { economy: 45, smart: 90, deep: 120 }[geminiMode], analysisEnd.current < 0 ? 8 : 20)
     ) analysisJob.current = analyzeCurrent(false);
     if (
@@ -708,7 +713,7 @@ function Session({
         <summary>逐字稿 {cues.length ? `· ${cues.length} 句` : "· 尚未取得"}</summary>
         <p>字幕匯入同播放互相獨立。YouTube 嵌入播放器唔提供字幕文字；可匯入你有權使用的 SRT、WebVTT 或 LRC，或按設定用 Gemini 分析公開影片。</p>
         <label>匯入字幕／歌詞 <input type="file" accept=".srt,.vtt,.lrc,text/plain" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void performTranscript(file); }} /></label>
-        {item.mode === "youtube" && <button disabled={analysisBusy.current} onClick={() => void analyzeCurrent()}>用 Gemini 分析剛播放的片段</button>}
+        {item.mode === "youtube" && <button disabled={analysisBusy.current} onClick={() => { analysisJob.current = analyzeCurrent(); }}>用 Gemini 分析剛播放的片段</button>}
         {preparationFailed.current && <button onClick={() => { preparationFailed.current = false; retryPreparation((count) => count + 1); }}>重試自動逐字稿</button>}
         {transcriptStatus && <p role="status">{transcriptStatus}</p>}
         <input aria-label="搜尋逐字稿" placeholder="搜尋逐字稿" value={searchCues} onChange={(e) => setSearchCues(e.target.value)} />

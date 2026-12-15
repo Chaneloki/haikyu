@@ -4,7 +4,7 @@ export async function geminiBrowserCall(key: string, config: GeminiConfig, input
   if (!key) throw Error("GEMINI_KEY_MISSING");
   const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
     method: "POST",
-    signal: AbortSignal.timeout(maxOutput <= 512 ? 60000 : 180000),
+    signal: AbortSignal.timeout(maxOutput <= 512 ? 60000 : maxOutput > 8192 ? 600000 : 180000),
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({ model: config.model, input, store: false, generation_config: { max_output_tokens: maxOutput, thinking_level: config.mode === "deep" && maxOutput > 512 ? "medium" : "low" } }),
   });

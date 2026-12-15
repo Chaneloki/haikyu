@@ -20,11 +20,16 @@ try {
       seekTo(n){this.t=n} destroy(){}
     }};window.onYouTubeIframeAPIReady();` }));
   let calls = 0;
+  let releaseGemini!: () => void;
+  const geminiGate = new Promise<void>((resolve) => { releaseGemini = resolve; });
   await page.route("https://generativelanguage.googleapis.com/v1beta/interactions", async (route) => {
     calls++;
     const body = route.request().postDataJSON();
-    const start = Number(body.input[0].processing.start_offset.replace("s", ""));
-    await route.fulfill({ contentType: "application/json", body: JSON.stringify({ status: "completed", output_text: JSON.stringify({ cues: [{ start: start + 1, end: start + 2, text: "heard in the played clip" }], summary: "Only the played clip was analyzed." }), usage: { total_input_tokens: 300, total_output_tokens: 40 } }) });
+    assert.deepEqual(body.input[0].processing.content_layers, ["transcript"]);
+    assert.equal(body.input[0].processing.start_offset, undefined);
+    assert.equal(body.input[0].processing.end_offset, undefined);
+    await geminiGate;
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify({ status: "completed", output_text: JSON.stringify({ cues: [{ start: 1, end: 2, text: "heard in the full video" }], summary: "" }), usage: { total_input_tokens: 300, total_output_tokens: 40 } }) });
   });
   await page.goto(base + "/browser.html#companion");
   await page.waitForFunction(() => (document.querySelector("#root")?.textContent?.length || 0) > 20);
@@ -39,14 +44,17 @@ try {
   });
   await page.reload();
   await page.waitForFunction(() => (document.querySelector("#root")?.textContent?.length || 0) > 20);
-  await page.getByText("逐字稿已完成至", { exact: false }).waitFor();
+  await page.getByText("Gemini 正以一次請求生成全片逐字稿", { exact: false }).waitFor();
+  assert.equal(calls, 1);
+  releaseGemini();
+  await page.getByText("請求已完成", { exact: false }).waitFor();
   const context = await page.evaluate(async (id) => (await (await fetch("/api/v1/media/context/" + id)).json()), item.id);
-  assert.ok(calls >= 2);
-  assert.equal(context.cues[0].text, "heard in the played clip");
+  assert.equal(calls, 1);
+  assert.equal(context.cues[0].text, "heard in the full video");
   assert.deepEqual(context.watched, []);
-  await page.getByText("heard in the played clip").first().waitFor();
+  await page.getByText("heard in the full video").first().waitFor();
   assert.deepEqual(problems, []);
-  console.log("PASS mobile browser generates transcript on share, announces progress and completion, and keeps unwatched scenes gated");
+  console.log("PASS mobile browser sends one whole-video transcript request on share, announces completion and keeps unwatched scenes gated");
 } finally {
   await browser.close();
   server.kill();
