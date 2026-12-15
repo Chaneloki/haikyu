@@ -33,26 +33,29 @@ try {
   });
   await page.goto(base + "/browser.html#companion");
   await page.waitForFunction(() => (document.querySelector("#root")?.textContent?.length || 0) > 20);
-  const item = await page.evaluate(async () => {
+  await page.evaluate(async () => {
     const settings = await (await fetch("/api/v1/gemini/settings")).json();
     settings.config.enabled.youtube = true;
     settings.config.enabled.transcript = true;
     settings.config.enabled.plot = true;
     await fetch("/api/v1/gemini/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(settings.config) });
     await fetch("/api/v1/gemini/credentials", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "fixture-key" }) });
-    return (await (await fetch("/api/v1/media/add", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "video", title: "Auto transcript fixture", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }) })).json());
   });
-  await page.reload();
+  await page.goto(base + "/browser.html?url=" + encodeURIComponent("https://www.youtube.com/watch?v=dQw4w9WgXcQ") + "&title=Auto%20transcript%20fixture#companion");
   await page.waitForFunction(() => (document.querySelector("#root")?.textContent?.length || 0) > 20);
   await page.getByText("Gemini 正以一次請求生成全片逐字稿", { exact: false }).waitFor();
   assert.equal(calls, 1);
   releaseGemini();
   await page.getByText("請求已完成", { exact: false }).waitFor();
+  const item = await page.evaluate(async () => (await (await fetch("/api/v1/media/library")).json()).items[0]);
   const context = await page.evaluate(async (id) => (await (await fetch("/api/v1/media/context/" + id)).json()), item.id);
   assert.equal(calls, 1);
   assert.equal(context.cues[0].text, "heard in the full video");
   assert.deepEqual(context.watched, []);
   await page.getByText("heard in the full video").first().waitFor();
+  await page.reload();
+  const library = await page.evaluate(async () => (await (await fetch("/api/v1/media/library")).json()).items);
+  assert.equal(library.length, 1);
   assert.deepEqual(problems, []);
   console.log("PASS mobile browser sends one whole-video transcript request on share, announces completion and keeps unwatched scenes gated");
 } finally {

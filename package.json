@@ -15,7 +15,8 @@
     "e2e:media": "node tests/media-browser.ts",
     "e2e:social": "node tests/social-browser.ts",
     "e2e:playback": "node tests/playback-browser.ts",
-    "e2e:gemini": "node tests/gemini-auto-browser.ts"
+    "e2e:gemini": "node tests/gemini-auto-browser.ts",
+    "e2e:call": "node tests/call-browser.ts"
   },
   "dependencies": {
     "express": "^5.3.0",

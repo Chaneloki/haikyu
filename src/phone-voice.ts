@@ -35,7 +35,7 @@ export async function fishSpeech(key: string, voice: string, text: string) {
 export async function fishTranscribe(key: string, audio: Blob) {
   if (!key) throw Error("請先在設定輸入 Fish API Key");
   const form = new FormData();
-  const ext = audio.type.includes("mp4") ? "m4a" : audio.type.includes("ogg") ? "ogg" : "webm";
+  const ext = audio.type.includes("wav") ? "wav" : audio.type.includes("mp4") ? "m4a" : audio.type.includes("ogg") ? "ogg" : "webm";
   form.append("audio", audio, "voice." + ext);
   form.append("ignore_timestamps", "true");
   const response = await fetch("https://api.fish.audio/v1/asr", {

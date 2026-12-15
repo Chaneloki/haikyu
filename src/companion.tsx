@@ -92,7 +92,30 @@ export function Companion({
       errors[(e as Error).message] || "操作未完成：" + (e as Error).message,
     );
   useEffect(() => {
-    load().catch(report);
+    if (!sharedLink) { load().catch(report); return; }
+    // A PWA share opens the companion page with query parameters. Import it once,
+    // then remove the parameters so a reload cannot add the same item again.
+    void (async () => {
+      try {
+        const lib = await request<Library>("library");
+        setLibrary(lib);
+        const existing = lib.items.find((entry) => entry.url === sharedLink);
+        if (existing) { choose(existing.id); setKind(existing.kind); }
+        else {
+          setBusy(true);
+          const imported = await request<Item>("add", {
+            url: sharedLink,
+            title: share.get("title") || "",
+            kind: sharedLink.includes("music.") ? "music" : "video",
+          });
+          await added(imported);
+        }
+        const params = new URLSearchParams(location.search);
+        for (const key of ["url", "text", "title"]) params.delete(key);
+        history.replaceState(null, "", location.pathname + (params.size ? "?" + params : "") + location.hash);
+      } catch (failure) { report(failure); }
+      finally { setBusy(false); }
+    })();
   }, []);
   async function perform(f: () => Promise<void>) {
     setBusy(true);
@@ -437,6 +460,7 @@ function Session({
     [transcriptOpen, setTranscriptOpen] = useState(true),
     [contextReady, setContextReady] = useState(false),
     [settingsReady, setSettingsReady] = useState(false),
+    [geminiCredential, setGeminiCredential] = useState(false),
     [duration, setDuration] = useState(0),
     [durationTimedOut, setDurationTimedOut] = useState(false),
     [fullReady, setFullReady] = useState(false),
@@ -451,7 +475,7 @@ function Session({
     void request<{ cues: Cue[]; watched: Interval[]; analysis: (Interval & { source: string })[]; diagnostic?: { context?: string | { clip?: Interval } } | null }>("context/" + item.id).then((data) => {
       if (alive.current) { setCues(data.cues); cueList.current = data.cues; ranges.current = data.watched; analysisEnd.current = analysisCursor(data); prepared.current = data.analysis.filter((part) => part.source === "gemini-full-transcript" || part.source === "gemini-transcript"); setFullReady(data.analysis.some((part) => part.source === "gemini-full-transcript")); setContextReady(true); }
     }).catch(() => { setTranscriptStatus("未能載入逐字稿"); setContextReady(true); });
-    void fetch("/api/v1/gemini/settings").then((response) => response.ok ? response.json() : null).then((data) => { if (data?.config) { geminiConfig.current = data.config; setGeminiMode(data.config.mode); } }).catch(() => {}).finally(() => setSettingsReady(true));
+    void fetch("/api/v1/gemini/settings").then((response) => response.ok ? response.json() : null).then((data) => { if (data?.config) { geminiConfig.current = data.config; setGeminiMode(data.config.mode); setGeminiCredential(["saved", "environment", "connected"].includes(data.credential)); } }).catch(() => {}).finally(() => setSettingsReady(true));
     return () => {
       alive.current = false;
     };
@@ -477,9 +501,12 @@ function Session({
   useEffect(() => {
     const config = geminiConfig.current;
     const feature = item.kind === "music" ? config.enabled.lyrics : config.enabled.transcript;
-    if (!contextReady || !settingsReady || item.mode !== "youtube" || !feature || !config.enabled[item.kind === "music" ? "music" : "youtube"] || preparing.current || preparationFailed.current || fullReady) return;
+    if (!contextReady || !settingsReady || preparing.current || preparationFailed.current || fullReady) return;
     // Imported captions already provide a transcript and avoid an unnecessary model call.
-    if (cueList.current.some((cue) => cue.source === "imported")) return;
+    if (cueList.current.some((cue) => cue.source === "imported")) { setTranscriptStatus("已載入匯入字幕，毋須再次產生逐字稿。"); return; }
+    if (item.mode !== "youtube") { setTranscriptStatus("此來源暫時無法自動取得逐字稿；可匯入 SRT、WebVTT 或 LRC。"); return; }
+    if (!feature || !config.enabled[item.kind === "music" ? "music" : "youtube"]) { setTranscriptStatus("自動逐字稿未啟用；請喺後台「服務與用量」開啟 Gemini 媒體理解及逐字稿。"); return; }
+    if (!geminiCredential) { setTranscriptStatus("自動逐字稿未開始；請先喺後台「服務與用量」連接 Gemini。"); return; }
     if (!duration && !durationTimedOut) { setTranscriptStatus("正在讀取影片長度，準備全片逐字稿…"); return; }
     preparing.current = true;
     setTranscriptStatus("Gemini 正以一次請求生成全片逐字稿…");
@@ -497,7 +524,7 @@ function Session({
       preparationFailed.current = true;
       if (alive.current) setTranscriptStatus("逐字稿未能自動完成：" + (errors[(failure as Error).message] || (failure as Error).message));
     }).finally(() => { preparing.current = false; });
-  }, [contextReady, settingsReady, duration, durationTimedOut, fullReady, retrySeed, item.id]);
+  }, [contextReady, settingsReady, geminiCredential, duration, durationTimedOut, fullReady, retrySeed, item.id]);
   async function performTranscript(file: File) {
     if (file.size > 1_000_000) return setTranscriptStatus("字幕檔超過 1 MB。");
     working(true); setTranscriptStatus("匯入字幕中…");

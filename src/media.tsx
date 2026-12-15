@@ -231,7 +231,7 @@ export function FileView({ m }: { m: Message }) {
   if (m.medium === "call") return <small>語音通話</small>;
   return null;
 }
-function encode(chunks: Float32Array[]) {
+function encode(chunks: Float32Array[], sampleRate = 16000) {
   const n = chunks.reduce((a, b) => a + b.length, 0);
   const buf = new ArrayBuffer(44 + n * 2),
     view = new DataView(buf);
@@ -244,8 +244,8 @@ function encode(chunks: Float32Array[]) {
   view.setUint32(16, 16, true);
   view.setUint16(20, 1, true);
   view.setUint16(22, 1, true);
-  view.setUint32(24, 16000, true);
-  view.setUint32(28, 32000, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
   view.setUint16(32, 2, true);
   view.setUint16(34, 16, true);
   tag(36, "data");
@@ -550,7 +550,7 @@ function Voice({
     | "speak"
     | "paused"
   >("idle");
-  const [lang, language] = useState("zh"),
+  const [lang, language] = useState("auto"),
     [fish, useFish] = useState(s.speech.preferred),
     [error, warn] = useState(""),
     [text, type] = useState(""),
@@ -566,7 +566,8 @@ function Voice({
     last = useRef(""),
     count = useRef(0),
     start = useRef(0),
-    timer = useRef(0);
+    timer = useRef(0),
+    sampleRate = useRef(16000);
   function release() {
     if (node.current) {
       node.current.port.onmessage = null;
@@ -616,8 +617,11 @@ function Voice({
     chunks.current = [];
     const signal = controller.current.signal;
     try {
-      const context = new AudioContext({ sampleRate: 16000 });
+      let context: AudioContext;
+      try { context = new AudioContext({ sampleRate: 16000 }); }
+      catch { context = new AudioContext(); }
       ctx.current = context;
+      sampleRate.current = context.sampleRate;
       await context.resume();
       await context.audioWorklet.addModule(new URL("./pcm.js", location.href).href);
       if (signal.aborted) return;
@@ -653,13 +657,13 @@ function Voice({
           voiced += data.length;
           silent = 0;
         } else silent += data.length;
-        if (call && samples > 16000 * 15 && voiced < 3200) {
+        if (call && samples > sampleRate.current * 15 && voiced < sampleRate.current * 0.4) {
           pause("未偵測到說話，已暫停。");
           return;
         }
         if (
-          samples >= 16000 * (call ? 24 : 60) ||
-          (call && voiced > 3200 && silent > 16000 * 0.95)
+          samples >= sampleRate.current * (call ? 45 : 60) ||
+          (call && voiced > sampleRate.current * 0.45 && silent > sampleRate.current * 1.8)
         )
           void finish();
       };
@@ -679,7 +683,7 @@ function Voice({
     if (!call) window.clearInterval(timer.current);
     set("transcribe");
     const signal = controller.current.signal;
-    const blob = encode(chunks.current);
+    const blob = encode(chunks.current, sampleRate.current);
     if (blob.size < 4096) {
       pause("錄音太短，請再試。");
       return;
@@ -693,17 +697,14 @@ function Voice({
         { data, language: lang },
         signal,
       );
-      const words = String((await res.json()).text).trim();
+      const words = String((await res.json()).text || "").trim();
       if (signal.aborted) return;
       if (!call) {
         type(words);
         set("review");
         return;
       }
-      if (!words || /^\[.*\]$/.test(words)) {
-        pause("聽唔清楚，請再試。");
-        return;
-      }
+      if (!words || /^\[.*\]$/.test(words)) { pause("今句聽唔清楚，再講一次吖。"); return; }
       type(words);
       if (!(await send(words, { kind: "call" }))) {
         pause("傳送失敗，已暫停。");
@@ -712,11 +713,8 @@ function Voice({
       if (!signal.aborted) set("waiting");
     } catch {
       if (signal.aborted) return;
-      if (call) pause("未能轉寫，請檢查本機語音服務。");
-      else {
-        set("review");
-        warn("轉寫暫不可用，可手動輸入文字。");
-      }
+      if (call) pause("轉寫暫不可用，按繼續再試。");
+      else { set("review"); warn("轉寫暫不可用，可手動輸入文字。"); }
     }
   }
   useEffect(() => {
@@ -793,16 +791,16 @@ function Voice({
       {phase === "record" && <div className="pulse">● 咪高峰開啟</div>}
       {(phase === "idle" || phase === "paused") && (
         <>
-          <select
+          {document.documentElement.dataset.runtime === "browser" ? <small>Fish Audio 自動辨識語言</small> : <select
             aria-label="辨識語言"
             value={lang}
             onChange={(e) => language(e.target.value)}
           >
+            <option value="auto">自動偵測</option>
             <option value="zh">中文（廣東話可能有誤）</option>
             <option value="ja">日本語</option>
             <option value="en">English</option>
-            <option value="auto">自動偵測</option>
-          </select>
+          </select>}
           {call && !s.speech.fish && <a href="/admin#聲音">設定日向聲音</a>}
           {call && s.speech.fish && (
             <label className="check">
@@ -816,7 +814,7 @@ function Voice({
           )}
           <small>
             {call
-              ? "停頓約一秒會自動送出轉寫，日向講完再開咪。原音不儲存，對話文字會保留。"
+              ? "停頓約兩秒後自動送出轉寫；也可按「講完」。日向講完再開咪。原音不儲存，對話文字會保留。轉寫有歧義時，日向會按上下文理解或問清楚。"
               : "錄音留在本機，送出前可更正文字。"}
             {!s.model.startsWith("mock-") &&
               "文字會交給已選的聊天服務，可能收費。"}
