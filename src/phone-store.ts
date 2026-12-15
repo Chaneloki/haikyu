@@ -90,7 +90,7 @@ export type World = {
   fishKey?: string;
   geminiKey?: string;
   geminiConfig?: import("../shared/gemini").GeminiConfig;
-  geminiUsage?: { id: string; created: number; model: string; purpose: string; hkd: number; inputTokens: number; outputTokens: number; status: string }[];
+  geminiUsage?: { id: string; created: number; model: string; purpose: string; hkd: number; inputTokens: number; outputTokens: number; status: string; errorCode?: string }[];
   fishVoiceId?: string;
   voiceUsage?: { date: string; count: number };
   calls: { date: string; count: number };

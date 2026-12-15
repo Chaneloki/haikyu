@@ -1,5 +1,6 @@
 import { Companion } from "./companion";
 import { GeminiSettings } from "./gemini-settings";
+import { providerMessage } from "../shared/provider-error";
 import { Moments } from "./moments";
 import {
   DiscoveryPreview,
@@ -237,6 +238,7 @@ function App() {
         const errors: Record<string, string> = {
           PROVIDER_DISABLED: "外部服務已關閉，請在後台切回本機模式。",
           PROVIDER_FAILURE: "外部服務未完成回覆，請先查看後台預留費用。",
+          ...providerMessage,
           BUDGET_LIMIT: "已達預算限制，未發出請求。",
           CONTEXT_LIMIT: "內容超出上下文限制，請調整設定。",
           HISTORY_CHANGED: "資料已變更，請重新整理後再確認。",
@@ -1139,7 +1141,7 @@ function Chat({
                 ? "已達預算上限。"
                 : s.conversation.error === "CONTEXT_LIMIT"
                   ? "訊息太長，請分開傳送。"
-                  : "可在後台檢查服務狀態。"}
+                  : providerMessage[s.conversation.error] || "可在後台檢查服務狀態。"}
               不會自動重試。
             </div>
           )}

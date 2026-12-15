@@ -1,5 +1,11 @@
 # 外部服務查證
 
+## 2026-12-15 實際連線診斷
+
+- 以現有本機設定作一次短請求：Gemini Developer API `gemini-3.8-flash` 返回 HTTP 400 `invalid_request`，訊息為 `User location is not supported for the API use.`。同一網絡下 DeepSeek `deepseek-flash` 返回 HTTP 200；Fish TTS `s3-pro-free` 和 ASR `transcribe-2-pro` 亦返回 HTTP 200。Fish ASR 的真實回應含 `<|speaker:0|>` 及方括號聲音事件；[官方 ASR 文件](https://docs.fish.audio/api-reference/endpoint/openapi-v1/speech-to-text)確認可用 `diarize=false` 和 `tag_audio_events=false` 關閉這些標記，程式亦會在送角色模型前作備用清理。測試只證明當次本機網絡，不代表 iPhone 或之後的連線狀況。
+- [Google Gemini Developer API 官方可用地區](https://aistudio.google.com/docs/available-regions)目前沒有列出香港；官方文件指未列地區可考慮另外的 Gemini Enterprise Agent Platform。Vertex／Agent Platform 是不同服務、認證及收費設定，本專案尚未接入，不能將其香港區域列表當作 Developer API 已可用的證據。
+- 現有紀錄中的 Gemini `uncertain` 請求沒有保存 HTTP 原因，不能反推所有舊失敗均由地區引起。新請求會區分地區、額度／頻率、餘額、逾時和網絡錯誤；地區或限流失敗後停止自動重試。已確認的 4xx 拒絕記作 `rejected`、估算費用為零，避免耗盡本地預算；逾時或網絡中斷仍保守記作 `uncertain`。舊紀錄不會憑猜測改寫。三個服務的 GitHub Pages Origin CORS 預檢已通過，但這不等於 iPhone 實際請求一定成功。
+
 ## Gemini 媒體感知補核（2026-12-15，香港）
 
 - [Gemini 3.8 Flash 模型卡](https://aistudio.google.com/docs/models/gemini-3.8-flash) 列出正式模型代號 `gemini-3.8-flash`、文字／圖片／影片／音訊輸入、文字輸出、1,048,576 輸入 Token、65,536 輸出 Token、結構化輸出和工具呼叫。`gemini-3.6-flash` 亦在[官方價格表](https://aistudio.google.com/docs/pricing#gemini-3.6-flash)。本專案只接入 Gemini Developer API 的媒體理解，沒有切換日常聊天模型。
@@ -7,7 +13,7 @@
 - [Interactions API](https://aistudio.google.com/docs/interactions-overview) 的 REST 端點為 `https://generativelanguage.googleapis.com/v1beta/interactions`。本專案送 `store:false`，避免把互動留在服務端作延續。Google 影片／音訊分析結果仍屬模型生成，逐字稿標成 AI 生成和待核對，不能當成官方字幕。
 - [標準價格](https://aistudio.google.com/docs/pricing#gemini-3.8-flash)：3.8 Flash 和 3.6 Flash 在 2026-12-31 前為每百萬輸入 Token USD 0.75、輸出含思考 Token USD 3.75；2027-01-01 起為 USD 1.50／7.50。免費層列作免費，但實際帳戶資格、配額、地區、帳單及可能的其他收費未經個人金鑰測試。程式以 USD 兌 HKD 8 作**估算**，不是即時匯率或實際帳單；影片預留按較高 Token 量估，可能仍有偏差。快取定價詳見官方表，程式未使用顯式快取。
 - [Vertex AI 影片理解](https://docs.cloud.google.com/gemini/platform/models/capabilities/video-understanding) 亦列公開 YouTube URL 或帳戶擁有的影片；它需要 Google Cloud 專案、權限、地區及 Vertex 認證。本次**沒有接入 Vertex AI**。香港帳戶的實際可用性未經登入或付款驗證。
-- 手機 GitHub Pages 使用本人在瀏覽器輸入的金鑰直接調 Gemini；本機伺服器則把金鑰留在私人環境檔。兩者皆預設關閉 Gemini 功能。2026-12-15 以本人已設定的本機金鑰作文字連線測試，`gemini-3.8-flash` 回 `OK`，輸入 6／輸出 1 Token，程式估算 HK$0.0001。[思考 Token 文件](https://aistudio.google.com/docs/thinking#token-limits) 指明 `max_output_tokens` 包括思考，因此測試已改為低思考量及 512 Token 上限。另以[Google 官方示範 YouTube 影片](https://aistudio.google.com/docs/video-understanding#youtube)實測頭 5 秒：適配器得到 1 個時間標記句子及片段摘要，輸入 412／輸出 98 Token，程式估算 HK$0.0055。曾有一次暫時失敗；應用程式完整播放器流程、字幕準確度及手機端真實請求仍待驗證。以 GitHub Pages Origin 的 OPTIONS 預檢確認 Gemini 端點允許 `POST`、`content-type`、`x-goog-api-key`，但這不能取代實際手機測試。
+- 手機 GitHub Pages 使用本人在瀏覽器輸入的金鑰直接調 Gemini；本機伺服器則把金鑰留在私人環境檔。兩者皆預設關閉 Gemini 功能。2026-12-15 較早的一次本機文字測試曾令 `gemini-3.8-flash` 回 `OK`，輸入 6／輸出 1 Token，程式估算 HK$0.0001；同日較後的短請求則返回上述地區錯誤，不能據早前成功推斷目前可用。[思考 Token 文件](https://aistudio.google.com/docs/thinking#token-limits) 指明 `max_output_tokens` 包括思考，因此測試已改為低思考量及 512 Token 上限。另以[Google 官方示範 YouTube 影片](https://aistudio.google.com/docs/video-understanding#youtube)較早實測頭 5 秒：適配器得到 1 個時間標記句子及片段摘要，輸入 412／輸出 98 Token，程式估算 HK$0.0055。應用程式完整播放器流程、字幕準確度及手機端真實請求仍待驗證。以 GitHub Pages Origin 的 OPTIONS 預檢確認 Gemini 端點允許 `POST`、`content-type`、`x-goog-api-key`，但這不能取代實際手機測試。
 
 查證日 2026-12-13（香港）。僅查官方文件，未建立帳戶、傳送聊天、取得金鑰或呼叫付費端點。價格為美元／百萬 Token 的牌價，未計個人優惠、匯率、稅費或額外工具。啟用前需重新查價及確認合約。
 
@@ -51,4 +57,4 @@ Google 另提供 YouTube Data API 的搜尋端點，需配置 Google API 專案�
 
 ## 2026-12-14 Fish 瀏覽器語音核對
 
-[Fish TTS 官方接口](https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech) 確認 `POST /v1/tts`、Bearer Key、`model: s3-pro-free`、`reference_id` 及 MP3 輸出。[Fish ASR 官方接口](https://docs.fish.audio/api-reference/endpoint/openapi-v1/speech-to-text) 確認 `POST /v1/asr`、multipart 錄音、`model: transcribe-2-pro`、WebM 和 MP4/M4A 等瀏覽器格式及 `text` 回傳。以 GitHub Pages Origin 對兩個端點發 OPTIONS 預檢，均回 `204` 和允許跨來源標頭；未使用真實金鑰發語音請求。TTS 開發免費層有使用限制，ASR Pro 可能收費；實際帳單、香港帳戶權限及 Safari 錄音仍待本人裝置及帳戶驗證。瀏覽器直接持有金鑰，安全性不等於伺服器端秘密保管。
+[Fish TTS 官方接口](https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech) 確認 `POST /v1/tts`、Bearer Key、`model: s3-pro-free`、`reference_id` 及 MP3 輸出。[Fish ASR 官方接口](https://docs.fish.audio/api-reference/endpoint/openapi-v1/speech-to-text) 確認 `POST /v1/asr`、multipart 錄音、`model: transcribe-2-pro`、WebM 和 MP4/M4A 等瀏覽器格式及 `text` 回傳。以 GitHub Pages Origin 對兩個端點發 OPTIONS 預檢，均回 `204` 和允許跨來源標頭；2026-12-15 本機用已設金鑰作短 TTS 和合成語音 ASR 測試，兩者均回 HTTP 200。TTS 開發免費層有使用限制，ASR Pro 可能收費；實際帳單、iPhone Safari 錄音及手機網絡仍待本人裝置驗證。瀏覽器直接持有金鑰，安全性不等於伺服器端秘密保管。

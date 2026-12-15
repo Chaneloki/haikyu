@@ -19,7 +19,7 @@ try {
       getCurrentTime(){return this.t} getPlaylistIndex(){return 0} getPlayerState(){return 2} getDuration(){return 24}
       seekTo(n){this.t=n} destroy(){}
     }};window.onYouTubeIframeAPIReady();` }));
-  let calls = 0;
+  let calls = 0, failGemini = false;
   let releaseGemini!: () => void;
   const geminiGate = new Promise<void>((resolve) => { releaseGemini = resolve; });
   await page.route("https://generativelanguage.googleapis.com/v1beta/interactions", async (route) => {
@@ -28,6 +28,7 @@ try {
     assert.deepEqual(body.input[0].processing.content_layers, ["transcript"]);
     assert.equal(body.input[0].processing.start_offset, undefined);
     assert.equal(body.input[0].processing.end_offset, undefined);
+    if (failGemini) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: { message: "User location is not supported for the API use." } }) });
     await geminiGate;
     await route.fulfill({ contentType: "application/json", body: JSON.stringify({ status: "completed", output_text: JSON.stringify({ cues: [{ start: 1, end: 2, text: "heard in the full video" }], summary: "" }), usage: { total_input_tokens: 300, total_output_tokens: 40 } }) });
   });
@@ -56,6 +57,17 @@ try {
   await page.reload();
   const library = await page.evaluate(async () => (await (await fetch("/api/v1/media/library")).json()).items);
   assert.equal(library.length, 1);
+  failGemini = true;
+  await page.goto(base + "/browser.html?url=" + encodeURIComponent("https://www.youtube.com/watch?v=6YIsxfqqMiU") + "#companion");
+  await page.getByText("Google Gemini Developer API 拒絕目前網絡出口所在地", { exact: false }).waitFor();
+  const settings = await page.evaluate(async () => (await (await fetch("/api/v1/gemini/settings")).json()));
+  assert.equal(settings.usage[0].errorCode, "GEMINI_REGION_UNAVAILABLE");
+  assert.equal(settings.usage[0].status, "rejected");
+  assert.equal(settings.usage[0].hkd, 0);
+  assert.equal(calls, 2);
+  await page.reload();
+  await page.getByText("Google Gemini Developer API 拒絕目前網絡出口所在地", { exact: false }).waitFor();
+  assert.equal(calls, 2);
   assert.deepEqual(problems, []);
   console.log("PASS mobile browser sends one whole-video transcript request on share, announces completion and keeps unwatched scenes gated");
 } finally {

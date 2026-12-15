@@ -9,8 +9,13 @@ import type { Source } from "../shared/sources";
 import { parseTimedText, contextAt, type Cue } from "../shared/media-context";
 import { defaultGeminiConfig, geminiFeatures, geminiImplemented, type GeminiConfig } from "../shared/gemini";
 import { geminiBrowserCall } from "./gemini-browser";
+import { unbilledGeminiRejection } from "../shared/provider-error";
 
 const id = () => crypto.randomUUID();
+const providerCode = (error: unknown, fallback: string) => {
+  const code = error instanceof Error ? error.message : "";
+  return /^(?:GEMINI|DEEPSEEK|FISH)_[A-Z0-9_]+$|^INVALID_KEY$/.test(code) ? code : fallback;
+};
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
   headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
@@ -186,7 +191,7 @@ export async function installBrowserApi() {
         const result = await geminiBrowserCall(world.geminiKey || "", config, [{ type: "text", text: "Reply with OK only." }], 512);
         await save((w) => { w.geminiUsage ||= []; w.geminiUsage.unshift({ id: id(), created: Date.now(), model: result.model, purpose: "test", hkd: result.estimatedHKD, inputTokens: result.inputTokens, outputTokens: result.outputTokens, status: "estimated" }); });
         return json(result);
-      } catch (e) { if (world.geminiKey) await save((w) => { w.geminiUsage ||= []; w.geminiUsage.unshift({ id: id(), created: Date.now(), model: config.model, purpose: "test", hkd: 0.03, inputTokens: 0, outputTokens: 0, status: "uncertain" }); }); return json({ error: (e as Error).message }, 502); }
+      } catch (e) { const code = providerCode(e, "GEMINI_FAILURE"), rejected = unbilledGeminiRejection(code); if (world.geminiKey) await save((w) => { w.geminiUsage ||= []; w.geminiUsage.unshift({ id: id(), created: Date.now(), model: config.model, purpose: "test", hkd: rejected ? 0 : 0.03, inputTokens: 0, outputTokens: 0, status: rejected ? "rejected" : "uncertain", errorCode: code }); }); return json({ error: code }, 502); }
     }
     if (path === "search" && method === "POST") {
       try { return json({ items: await browserSearch(String(body.query || ""), String(body.source || "wiki") as Source, Number(body.limit || 5)) }); }
@@ -198,7 +203,7 @@ export async function installBrowserApi() {
       if (!/^[a-zA-Z0-9+/=]+$/.test(data) || data.length > 3_000_000) return json({ error: "INVALID_INPUT" }, 400);
       const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
       try { return json({ text: await fishTranscribe(world.fishKey, new Blob([bytes], { type: "audio/wav" })) }); }
-      catch { return json({ error: "FISH_TRANSCRIBE_FAILED" }, 502); }
+      catch (failure) { return json({ error: providerCode(failure, "FISH_TRANSCRIBE_FAILED") }, 502); }
     }
     if ((path === "audio/speech" || path === "audio/preview") && method === "POST") {
       if (!world.fishKey || !world.fishVoiceId || !body.confirmExternal) return json({ error: "FISH_DISABLED" }, 403);
@@ -210,7 +215,7 @@ export async function installBrowserApi() {
         const url = await fishSpeech(world.fishKey, world.fishVoiceId, speechText);
         const bytes = Uint8Array.from(atob(url.split(",")[1]), (char) => char.charCodeAt(0));
         return new Response(bytes, { headers: { "Content-Type": "audio/mpeg" } });
-      } catch { return json({ error: "FISH_SPEECH_FAILED" }, 502); }
+      } catch (failure) { return json({ error: providerCode(failure, "FISH_SPEECH_FAILED") }, 502); }
     }
     if (path === "login" || path === "logout") return json({});
     if (method === "GET") return json({ error: "NOT_IMPLEMENTED" }, 501);
@@ -252,7 +257,7 @@ export async function installBrowserApi() {
           const coverageEnd = Math.max(0, ...cues.map((cue) => cue.end));
           await save((w) => { const target = w.media.find((media) => media.id === item.id)!; target.cues = [...(target.cues || []).filter((cue) => cue.source !== "gemini"), ...cues]; target.analysis = [...(target.analysis || []).filter((part) => !["gemini-transcript", "gemini-full-transcript"].includes(part.source)), { start: 0, end: Math.max(1, duration, coverageEnd), summary: "", source: "gemini-full-transcript", uncertain: true }]; target.diagnostic = { context: { transcript: "whole-video", cues: cues.length, coverageEnd, duration, model: result.model, estimatedHKD: result.estimatedHKD }, lastAnalysis: Date.now(), reason: "AI generated; not independently verified" }; w.geminiUsage ||= []; w.geminiUsage.unshift({ id: id(), created: Date.now(), model: result.model, purpose: "full-transcript", hkd: result.estimatedHKD, inputTokens: result.inputTokens, outputTokens: result.outputTokens, status: "estimated" }); });
           return json({ transcriptCount: cues.length, coverageEnd, duration, model: result.model, estimatedHKD: result.estimatedHKD });
-        } catch (e) { await save((w) => { w.geminiUsage ||= []; w.geminiUsage.unshift({ id: id(), created: Date.now(), model: config.model, purpose: "full-transcript", hkd: reserved, inputTokens: 0, outputTokens: 0, status: "uncertain" }); }); return json({ error: (e as Error).message }, 502); }
+        } catch (e) { const code = providerCode(e, "GEMINI_FAILURE"), rejected = unbilledGeminiRejection(code); await save((w) => { w.geminiUsage ||= []; w.geminiUsage.unshift({ id: id(), created: Date.now(), model: config.model, purpose: "full-transcript", hkd: rejected ? 0 : reserved, inputTokens: 0, outputTokens: 0, status: rejected ? "rejected" : "uncertain", errorCode: code }); }); return json({ error: code }, 502); }
       }
       if (action === "analyze" || action === "prepare") {
         const preparing = action === "prepare";
@@ -286,7 +291,7 @@ export async function installBrowserApi() {
           const cues: Cue[] = parsed.cues.filter((cue: any) => Number.isFinite(cue.start) && Number.isFinite(cue.end) && cue.start >= start && cue.end <= end && cue.end > cue.start && typeof cue.text === "string" && cue.text.length <= 1000).slice(0, 500).map((cue: any) => ({ start: cue.start, end: cue.end, text: cue.text, source: "gemini", uncertain: true }));
           await save((w) => { const target = w.media.find((media) => media.id === item.id)!; if (makeCues) target.cues = [...(target.cues || []), ...cues]; if (preparing) { target.analysis ||= []; target.analysis.push({ start, end, summary: "", source: "gemini-transcript", uncertain: true }); } else if ((item.kind === "music" ? config.enabled.audio : config.enabled.plot) && parsed.summary.trim()) { target.analysis ||= []; target.analysis.push({ start, end, summary: parsed.summary.slice(0, 4000), source: "gemini", uncertain: true }); } target.diagnostic = { context: { analysis: parsed.summary.slice(0, 4000), clip: { start, end }, model: result.model, estimatedHKD: result.estimatedHKD }, lastAnalysis: Date.now(), reason: "AI generated; not independently verified" }; w.geminiUsage ||= []; w.geminiUsage.unshift({ id: id(), created: Date.now(), model: result.model, purpose: item.kind, hkd: result.estimatedHKD, inputTokens: result.inputTokens, outputTokens: result.outputTokens, status: "estimated" }); });
           return json({ summary: parsed.summary, transcriptCount: makeCues ? cues.length : 0, model: result.model, estimatedHKD: result.estimatedHKD });
-        } catch (e) { await save((w) => { w.geminiUsage ||= []; w.geminiUsage.unshift({ id: id(), created: Date.now(), model: config.model, purpose: item.kind, hkd: reserved, inputTokens: 0, outputTokens: 0, status: "uncertain" }); }); return json({ error: (e as Error).message }, 502); }
+        } catch (e) { const code = providerCode(e, "GEMINI_FAILURE"), rejected = unbilledGeminiRejection(code); await save((w) => { w.geminiUsage ||= []; w.geminiUsage.unshift({ id: id(), created: Date.now(), model: config.model, purpose: item.kind, hkd: rejected ? 0 : reserved, inputTokens: 0, outputTokens: 0, status: rejected ? "rejected" : "uncertain", errorCode: code }); }); return json({ error: code }, 502); }
       }
       if (action === "upload") {
         const data = String(body.data || "");
@@ -494,7 +499,7 @@ export async function installBrowserApi() {
             if (result.memory && !w.memories.some((m) => m.content === result.memory))
               w.memories.unshift({ id: id(), content: result.memory, kind: "聊天記憶", scope: "private", source: message.id, created: Date.now() });
           });
-        } catch { return json({ error: "PROVIDER_FAILURE" }, 502); }
+        } catch (failure) { return json({ error: providerCode(failure, "PROVIDER_FAILURE") }, 502); }
       }
       return json(snapshot(world));
     }

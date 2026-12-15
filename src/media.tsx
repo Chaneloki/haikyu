@@ -16,6 +16,7 @@ import {
   Play,
 } from "lucide-react";
 import type { State, Message } from "./main";
+import { providerMessage } from "../shared/provider-error";
 export type Result = {
   source?: Source;
   title: string;
@@ -121,8 +122,8 @@ export function Listen({
       a.onended = () => set("");
       await a.play();
       set("播放中");
-    } catch {
-      set("未能播放");
+    } catch (failure) {
+      set(providerMessage[(failure as Error).message] || "未能播放");
     }
   }
   return (
@@ -711,10 +712,11 @@ function Voice({
         return;
       }
       if (!signal.aborted) set("waiting");
-    } catch {
+    } catch (failure) {
       if (signal.aborted) return;
-      if (call) pause("轉寫暫不可用，按繼續再試。");
-      else { set("review"); warn("轉寫暫不可用，可手動輸入文字。"); }
+      const reason = providerMessage[(failure as Error).message] || "轉寫暫不可用";
+      if (call) pause(reason + " 按繼續再試。");
+      else { set("review"); warn(reason + " 可手動輸入文字。"); }
     }
   }
   useEffect(() => {

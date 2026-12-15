@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { defaultGeminiConfig, type GeminiConfig, type GeminiFeature } from "../shared/gemini";
+import { providerMessage } from "../shared/provider-error";
 
 type Settings = {
   config: GeminiConfig;
@@ -9,7 +10,7 @@ type Settings = {
   models: string[];
   implemented: GeminiFeature[];
   features: Record<GeminiFeature, string>;
-  usage: { id: string | number; model: string; purpose: string; hkd: number; inputTokens: number; outputTokens: number; status: string }[];
+  usage: { id: string | number; model: string; purpose: string; hkd: number; inputTokens: number; outputTokens: number; status: string; errorCode?: string }[];
 };
 async function request(path: string, body?: object): Promise<any> {
   const res = await fetch("/api/v1/gemini/" + path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
@@ -25,7 +26,7 @@ export function GeminiSettings({ browserLocal }: { browserLocal?: boolean }) {
   const [busy, setBusy] = useState(false);
   const load = async () => { const data = await request("settings") as Settings; setSettings(data); setConfig(data.config); };
   useEffect(() => { void load().catch((e) => setNotice(String(e))); }, []);
-  const perform = async (fn: () => Promise<void>) => { setBusy(true); setNotice(""); try { await fn(); await load(); } catch (e) { setNotice((e as Error).message); } finally { setBusy(false); } };
+  const perform = async (fn: () => Promise<void>) => { setBusy(true); setNotice(""); try { await fn(); await load(); } catch (e) { const code = (e as Error).message; setNotice(providerMessage[code] || code); } finally { setBusy(false); } };
   if (!settings) return <p>載入 Gemini 設定中… {notice}</p>;
   return <details className="geminiSettings">
     <summary>Gemini · 媒體感知與用量 · {settings.credential === "empty" ? "未連接" : "已設定"}</summary>
@@ -52,7 +53,7 @@ export function GeminiSettings({ browserLocal }: { browserLocal?: boolean }) {
     <label>每月上限 HK$ <input type="number" min="0" max="100" step="0.01" value={config.monthlyHKD} onChange={(e) => setConfig({ ...config, monthlyHKD: Number(e.target.value) })} /></label>
     <div className="row"><button disabled={busy} onClick={() => void perform(async () => { await request("settings", config); setNotice("Gemini 設定已儲存。"); })}>儲存 Gemini 設定</button><button disabled={busy || settings.credential === "empty"} onClick={() => { if (confirm("發出一則短測試請求，可能產生費用。繼續？")) void perform(async () => { const result = await request("test", { confirmExternal: true }); setNotice("連線成功：" + (result.text || "OK")); }); }}>測試連線</button></div>
     {notice && <p role="status">{notice}</p>}
-    <details><summary>Gemini 用量（估算 HK$）</summary>{settings.usage.map((row) => <p key={row.id}>{row.model} · {row.purpose} · {row.status} · HK$ {row.hkd} · Token {row.inputTokens}/{row.outputTokens}</p>)}</details>
+    <details><summary>Gemini 用量（估算 HK$）</summary>{settings.usage.map((row) => <p key={row.id}>{row.model} · {row.purpose} · {row.status}{row.errorCode ? " · " + row.errorCode : ""} · HK$ {row.hkd} · Token {row.inputTokens}/{row.outputTokens}</p>)}</details>
     <MediaDiagnostics />
   </details>;
 }

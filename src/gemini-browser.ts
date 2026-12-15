@@ -1,4 +1,5 @@
 import type { GeminiConfig } from "../shared/gemini";
+import { geminiHttpError, networkError } from "../shared/provider-error";
 
 export async function geminiBrowserCall(key: string, config: GeminiConfig, input: unknown[], maxOutput = 1024) {
   if (!key) throw Error("GEMINI_KEY_MISSING");
@@ -7,8 +8,8 @@ export async function geminiBrowserCall(key: string, config: GeminiConfig, input
     signal: AbortSignal.timeout(maxOutput <= 512 ? 60000 : maxOutput > 8192 ? 600000 : 180000),
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({ model: config.model, input, store: false, generation_config: { max_output_tokens: maxOutput, thinking_level: config.mode === "deep" && maxOutput > 512 ? "medium" : "low" } }),
-  });
-  if (!response.ok) throw Error(response.status === 400 ? "GEMINI_INVALID_REQUEST" : response.status === 401 ? "INVALID_KEY" : response.status === 403 ? "GEMINI_ACCESS_DENIED" : response.status === 404 ? "GEMINI_VIDEO_UNAVAILABLE" : response.status === 429 ? "PROVIDER_BUSY" : response.status >= 500 ? "GEMINI_TEMPORARY" : "GEMINI_FAILURE_" + response.status);
+  }).catch((error) => { throw Error(networkError(error, "GEMINI")); });
+  if (!response.ok) throw Error(await geminiHttpError(response));
   const result = await response.json();
   const output = String(result.output_text || (result.steps || []).filter((step: any) => step.type === "model_output")
     .flatMap((step: any) => step.content || []).filter((part: any) => part.type === "text")

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ApiError, type Gateway } from "./gateway.ts";
 import { defaultGeminiConfig, geminiFeatures, geminiImplemented, type GeminiConfig, type GeminiFeature } from "../shared/gemini.ts";
+import { geminiHttpError, networkError, unbilledGeminiRejection } from "../shared/provider-error.ts";
 
 const feature = z.enum(Object.keys(geminiFeatures) as [GeminiFeature, ...GeminiFeature[]]);
 const model = z.enum(["gemini-3.8-flash", "gemini-3.6-flash"]);
@@ -113,7 +114,7 @@ export class GeminiMedia {
         headers: { "Content-Type": "application/json", "x-goog-api-key": key },
         body: JSON.stringify({ model: config.model, input, store: false, generation_config: { max_output_tokens: maxOutput, thinking_level: config.mode === "deep" && purpose !== "gemini-test" ? "medium" : "low" } }),
       });
-      if (!response.ok) throw new ApiError(502, response.status === 400 ? "GEMINI_INVALID_REQUEST" : response.status === 401 ? "INVALID_KEY" : response.status === 403 ? "GEMINI_ACCESS_DENIED" : response.status === 404 ? "GEMINI_VIDEO_UNAVAILABLE" : response.status === 429 ? "PROVIDER_BUSY" : response.status >= 500 ? "GEMINI_TEMPORARY" : "GEMINI_FAILURE");
+      if (!response.ok) throw new ApiError(502, await geminiHttpError(response));
       const result = resultSchema.parse(await response.json());
       const output = (result.output_text || result.steps.filter((step) => step.type === "model_output").flatMap((step) => step.content || []).filter((part) => part.type === "text").map((part) => part.text || "").join("\n")).trim();
       const inputTokens = result.usage?.total_input_tokens || 0;
@@ -123,10 +124,13 @@ export class GeminiMedia {
       if (result.status !== "completed" || !output) throw new ApiError(502, result.status === "incomplete" ? "GEMINI_OUTPUT_LIMIT" : "GEMINI_INCOMPLETE");
       return { text: output, inputTokens, outputTokens, estimatedHKD: actual, model: config.model };
     } catch (error) {
-      if (!(error instanceof ApiError && ["GEMINI_OUTPUT_LIMIT", "GEMINI_INCOMPLETE"].includes(error.message)))
-        db.prepare("update provider_calls set status='uncertain',elapsed=? where id=?").run(performance.now() - started, callId);
-      if (error instanceof ApiError) throw error;
-      throw new ApiError(502, "GEMINI_FAILURE");
+      const code = error instanceof ApiError ? error.message
+        : error instanceof SyntaxError || error instanceof z.ZodError ? "GEMINI_FORMAT"
+        : networkError(error, "GEMINI");
+      const rejected = unbilledGeminiRejection(code);
+      db.prepare("update provider_calls set status=case when status='estimated' then status else ? end,errorCode=?,hkd=case when status='estimated' then hkd else ? end,elapsed=? where id=?")
+        .run(rejected ? "rejected" : "uncertain", code, rejected ? 0 : reserve, performance.now() - started, callId);
+      throw error instanceof ApiError ? error : new ApiError(502, code);
     }
   }
 }

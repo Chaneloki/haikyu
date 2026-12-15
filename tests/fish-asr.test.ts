@@ -11,9 +11,19 @@ test("Fish receives WAV microphone audio with a WAV filename", async () => {
       const audio = (init?.body as FormData).get("audio") as File;
       assert.equal(audio.name, "voice.wav");
       assert.equal(audio.type, "audio/wav");
+      assert.equal((init?.body as FormData).get("diarize"), "false");
+      assert.equal((init?.body as FormData).get("tag_audio_events"), "false");
       return Response.json({ text: "こんにちは" });
     };
     assert.equal(await fishTranscribe("fixture-key", new Blob(["RIFF"], { type: "audio/wav" })), "こんにちは");
+  } finally { globalThis.fetch = original; }
+});
+
+test("Fish speaker and sound-event metadata do not enter Hinata's conversation", async () => {
+  const original = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => Response.json({ text: "<|speaker:0|> [機械的に合成された声]こんにちは、今日は元気ですか？" });
+    assert.equal(await fishTranscribe("fixture-key", new Blob(["RIFF"], { type: "audio/wav" })), "こんにちは、今日は元気ですか？");
   } finally { globalThis.fetch = original; }
 });
 

@@ -13,14 +13,15 @@ export async function fishSpeech(key: string, voice: string, text: string) {
   if (!key || !voice) throw Error("請先在設定輸入 Fish API Key 及 Voice ID");
   const response = await fetch("https://api.fish.audio/v1/tts", {
     method: "POST",
+    signal: AbortSignal.timeout(45000),
     headers: {
       Authorization: "Bearer " + key,
       "Content-Type": "application/json",
       model: "s3-pro-free",
     },
     body: JSON.stringify({ text: text.slice(0, 500), reference_id: voice, format: "mp3" }),
-  });
-  if (!response.ok) throw Error("Fish 語音合成失敗（" + response.status + "）");
+  }).catch((error) => { throw Error(error instanceof Error && error.name === "TimeoutError" ? "FISH_TIMEOUT" : "FISH_NETWORK"); });
+  if (!response.ok) throw Error(response.status === 401 ? "FISH_INVALID_KEY" : response.status === 402 ? "FISH_NO_CREDIT" : response.status === 429 ? "FISH_RATE_LIMIT" : "FISH_TTS_FAILED");
   const bytes = await response.arrayBuffer();
   const head = new Uint8Array(bytes, 0, Math.min(3, bytes.byteLength));
   if (
@@ -38,16 +39,27 @@ export async function fishTranscribe(key: string, audio: Blob) {
   const ext = audio.type.includes("wav") ? "wav" : audio.type.includes("mp4") ? "m4a" : audio.type.includes("ogg") ? "ogg" : "webm";
   form.append("audio", audio, "voice." + ext);
   form.append("ignore_timestamps", "true");
+  form.append("diarize", "false");
+  form.append("tag_audio_events", "false");
   const response = await fetch("https://api.fish.audio/v1/asr", {
     method: "POST",
+    signal: AbortSignal.timeout(45000),
     headers: { Authorization: "Bearer " + key, model: "transcribe-2-pro" },
     body: form,
-  });
-  if (!response.ok) throw Error("Fish 轉寫失敗（" + response.status + "）");
+  }).catch((error) => { throw Error(error instanceof Error && error.name === "TimeoutError" ? "FISH_TIMEOUT" : "FISH_NETWORK"); });
+  if (!response.ok) throw Error(response.status === 401 ? "FISH_INVALID_KEY" : response.status === 402 ? "FISH_NO_CREDIT" : response.status === 429 ? "FISH_RATE_LIMIT" : "FISH_TRANSCRIBE_FAILED");
   const result = await response.json();
   if (typeof result.text !== "string" || !result.text.trim())
     throw Error("未能辨認錄音，請重錄或手動輸入文字");
-  return result.text.trim();
+  // Fish can include speaker/event markers in text even with timestamps off.
+  // They are metadata, not words spoken by the user.
+  const spoken = result.text
+    .replace(/<\|[^|>]{1,80}\|>/g, " ")
+    .replace(/\[[^\]\n]{1,100}\]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!spoken) throw Error("FISH_NO_SPEECH");
+  return spoken;
 }
 
 export function dataUrl(blob: Blob): Promise<string> {

@@ -449,11 +449,12 @@ export class Gateway {
         ).lastInsertRowid;
     });
     let data: z.infer<typeof response>;
+    let rejected = false;
     try {
       const result = await this.transport(c.url, {
         method: "POST",
         redirect: "error",
-        signal: AbortSignal.timeout(25000),
+        signal: AbortSignal.timeout(45000),
         headers: {
           "Content-Type": "application/json",
           Authorization: "Bearer " + c.key,
@@ -469,7 +470,8 @@ export class Gateway {
             : { thinking: { type: "disabled" } }),
         }),
       });
-      if (!result.ok)
+      if (!result.ok) {
+        rejected = result.status >= 400 && result.status < 500;
         throw new ApiError(
           502,
           (
@@ -479,16 +481,20 @@ export class Gateway {
               402: "NO_CREDIT",
               404: "PROVIDER_NOT_FOUND",
               429: "PROVIDER_BUSY",
+              503: "PROVIDER_OVERLOADED",
+              504: "PROVIDER_TIMEOUT",
             } as Record<number, string>
           )[result.status] || "PROVIDER_FAILURE",
         );
+      }
       data = response.parse(await result.json());
     } catch (error) {
+      const code = error instanceof ApiError ? error.message : error instanceof Error && error.name === "TimeoutError" ? "PROVIDER_TIMEOUT" : error instanceof TypeError ? "PROVIDER_NETWORK" : "PROVIDER_FAILURE";
       db.prepare(
-        "update provider_calls set status='uncertain',elapsed=? where id=?",
-      ).run(performance.now() - start, id);
+        "update provider_calls set status=?,hkd=?,errorCode=?,elapsed=? where id=?",
+      ).run(rejected ? "rejected" : "uncertain", rejected ? 0 : budget, code, performance.now() - start, id);
       if (error instanceof ApiError) throw error;
-      throw new ApiError(502, "PROVIDER_FAILURE");
+      throw new ApiError(502, code);
     }
     const { prompt_tokens, completion_tokens } = data.usage;
     const hkd = estimate(model, prompt_tokens, completion_tokens),

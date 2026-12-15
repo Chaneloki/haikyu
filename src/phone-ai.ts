@@ -51,6 +51,7 @@ export async function answer(
     JSON.stringify(memory);
   const r = await fetch("https://api.deepseek.com/chat/completions", {
     method: "POST",
+    signal: AbortSignal.timeout(45000),
     headers: {
       "Content-Type": "application/json",
       Authorization: "Bearer " + world.apiKey,
@@ -66,24 +67,21 @@ export async function answer(
       max_tokens: world.providerSettings?.maxTokens || 350,
       temperature: world.providerSettings?.temperature ?? 0.8,
     }),
-  });
+  }).catch((error) => { throw Error(error instanceof Error && error.name === "TimeoutError" ? "DEEPSEEK_TIMEOUT" : "DEEPSEEK_NETWORK"); });
   if (!r.ok)
-    throw Error(
-      r.status === 401
-        ? "API Key 無效"
-        : r.status === 402
-          ? "API 餘額不足"
-          : "DeepSeek 暫時無法回覆（" + r.status + "）",
-    );
+    throw Error(({
+      401: "INVALID_KEY", 402: "DEEPSEEK_NO_CREDIT", 403: "DEEPSEEK_ACCESS_DENIED",
+      429: "DEEPSEEK_RATE_LIMIT", 503: "DEEPSEEK_OVERLOADED", 504: "DEEPSEEK_TIMEOUT",
+    } as Record<number, string>)[r.status] || (r.status >= 500 ? "DEEPSEEK_SERVER_ERROR" : "DEEPSEEK_HTTP_" + r.status));
   const data = await r.json();
   let parsed;
   try {
     parsed = JSON.parse(data.choices[0].message.content);
   } catch {
-    throw Error("回覆格式有誤");
+    throw Error("DEEPSEEK_FORMAT");
   }
   if (typeof parsed.ja !== "string" || typeof parsed.zh !== "string")
-    throw Error("回覆格式有誤");
+    throw Error("DEEPSEEK_FORMAT");
   return {
     ja: parsed.ja.slice(0, 1500),
     zh: parsed.zh.slice(0, 1500),
